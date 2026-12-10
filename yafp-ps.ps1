@@ -1,6 +1,6 @@
 # Yet Another Fancy Prompt for PowerShell
 #
-# v0.5.0 - 2026-11-26 - nelbren@nelbren.com
+# v0.6.0 - 2026-12-10 - nelbren@nelbren.com
 #
 # Provides a themed prompt with Git and Python virtual environment information.
 
@@ -1208,8 +1208,9 @@ function Show-YafpHelp {
         @{ Name = 'yafp-help'; Description = 'Show available YAFP commands.' }
         @{ Name = 'yafp-codex'; Description = 'Show cached Codex quota and authentication state.' }
         @{ Name = 'yafp-resources'; Description = 'Show the latest RAM, swap, CPU, and disk sample.' }
-        @{ Name = 'yafp-screen'; Description = 'Show live Codex quota and machine resources.' }
+        @{ Name = 'yafp-screen'; Description = 'Show Codex quota, resources and local Git status.' }
         @{ Name = 'yafp-screen-codex'; Description = 'Show only the live Codex quota screen.' }
+        @{ Name = 'yafp-screen-git'; Description = 'Show commits and local Git changes.' }
         @{ Name = 'yafp-screen-resources'; Description = 'Show only the live machine resources screen.' }
         @{ Name = 'yafp-screen-themes'; Description = 'List available screen background themes.' }
         @{ Name = 'yafp-resources-fix'; Description = 'Show process termination commands.' }
@@ -1863,8 +1864,8 @@ function global:Show-YafpScreen {
         'PSAvoidUsingWriteHost', '',
         Justification = 'The interactive screen writes terminal control sequences directly to an already validated console.'
     )]
-    param([ValidateSet('all', 'resources', 'codex', 'themes')][string]$View = 'all')
-    if ($args.Count -gt 0) { throw 'Usage: yafp-screen [resources|codex|themes]' }
+    param([ValidateSet('all', 'resources', 'codex', 'git', 'themes')][string]$View = 'all')
+    if ($args.Count -gt 0) { throw 'Usage: yafp-screen [resources|codex|git|themes]' }
     if ($View -ne 'themes' -and ([Console]::IsInputRedirected -or [Console]::IsOutputRedirected)) {
         Write-Error 'yafp-screen requires an interactive terminal.' -ErrorAction Continue
         return
@@ -1911,7 +1912,7 @@ function global:Show-YafpScreen {
             $arguments = @($renderer, '--view', $View, '--columns', [Console]::WindowWidth,
                 '--lines', [Console]::WindowHeight)
             $codexColor = '90'
-            if ($View -ne 'resources') {
+            if ($View -in 'all', 'codex') {
                 $codex = Get-YafpCodexContext
                 $codexText = '֍OFF'
                 if ($null -ne $codex) {
@@ -1923,7 +1924,7 @@ function global:Show-YafpScreen {
                 $arguments += @('--codex', $codexText)
             }
             $resourceColors = @('90', '90', '90', '90')
-            if ($View -ne 'codex') {
+            if ($View -in 'all', 'resources') {
                 $resources = Get-YafpResourceContext
                 $values = @('OFF', 'OFF', 'OFF', 'OFF')
                 if ($null -ne $resources -and $resources.Segments.Count -eq 4) {
@@ -1980,6 +1981,10 @@ function global:Show-YafpScreenCodex {
     Show-YafpScreen -View codex @args
 }
 
+function global:Show-YafpScreenGit {
+    Show-YafpScreen -View git @args
+}
+
 function global:Show-YafpScreenThemes {
     Show-YafpScreen -View themes @args
 }
@@ -2004,6 +2009,7 @@ Set-Alias -Name yafp-demo-resources -Value Show-YafpDemoResources -Scope Global 
 Set-Alias -Name yafp-screen -Value Show-YafpScreen -Scope Global -Force
 Set-Alias -Name yafp-screen-codex -Value Show-YafpScreenCodex -Scope Global -Force
 Set-Alias -Name yafp-screen-themes -Value Show-YafpScreenThemes -Scope Global -Force
+Set-Alias -Name yafp-screen-git -Value Show-YafpScreenGit -Scope Global -Force
 Set-Alias -Name yafp-screen-resources -Value Show-YafpScreenResources -Scope Global -Force
 
 Import-YafpTheme

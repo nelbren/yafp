@@ -2,9 +2,34 @@
 
 [Documentation index](../README.md#guides)
 
-Run `yafp-screen` to view Codex quota and machine resources together. Use
-`yafp-screen-codex` or `yafp-screen-resources` for a single group. Press
+Run `yafp-screen` to view Codex quota and machine resources together.
+Inside a Git worktree, including its subdirectories, a third row displays
+the commit count, any commits pending push or pull and the nonzero file counters
+from `yafp-screen-git`.
+Use `yafp-screen-codex` or `yafp-screen-resources` for a single group, or
+`yafp-screen-git` for the current Git worktree. Press
 **Q** or **Esc** to return to the prompt.
+
+## Git screen
+
+`yafp-screen-git` (also `yafp-screen git`) centers the Font Awesome
+code-fork icon `` beside the number of local commits reachable from `HEAD`.
+Both the icon and count appear in bright green in the Git and combined views.
+A new repository starts at zero. The count updates while the screen is open.
+
+A yellow upward arrow such as `⇡2` means two local commits are ahead of the
+configured upstream. A red downward arrow such as `⇣3` means three upstream
+commits are pending pull. Both Git views use the locally stored upstream
+reference and show each arrow only when its count is positive.
+
+Below the commit count, `` shows modified files, `` shows new files and
+`` shows deletions. The icons and counts use large block characters when
+both rows fit. Only nonzero counts appear. They include staged and
+unstaged changes, and each untracked file counts individually. Renames and
+conflicts count as modifications. In a small terminal the screen uses the
+same icons in compact text. When Git status is unavailable, the screen shows
+a gray code-fork icon with a red X in its lower-right corner. The compact
+view shows ` ✕`. With `NO_COLOR`, the X keeps the same shape.
 
 ## Backgrounds
 
@@ -69,8 +94,9 @@ metric refresh intervals are independent of this setting.
 
 Set `YAFP_SCREEN_MATRIX_TEXT=labels` (PowerShell:
 `$global:YAFP_SCREEN_MATRIX_TEXT = 'labels'`) to make words fall in the rain.
-The Codex view shows `CODEX`, the resources view cycles through `CPU`,
-`MEMORY`, `SWAP`, and `DISK`, and the combined view uses all five. Each
+The Git view shows `GIT` and the Codex view shows `CODEX`. The resources view
+cycles through `CPU`, `MEMORY`, `SWAP`, and `DISK`. The combined view uses
+the Codex and resource labels. Each
 word reads from top to bottom, with its last letter bright. Choose `ai` for
 English AI terms such as `TOKENS`, `PROMPT`, `VECTOR`, and `LLM` in every
 view. The default

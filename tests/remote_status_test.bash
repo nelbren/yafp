@@ -325,8 +325,9 @@ expected_help="$(printf '%s\n' \
     'yafp-help • Show available YAFP commands.' \
     'yafp-codex • Show cached Codex quota and authentication status.' \
     'yafp-resources • Show the latest RAM, swap, CPU, and disk sample.' \
-    'yafp-screen • Show live Codex quota and machine resources.' \
+    'yafp-screen • Show Codex quota, resources and local Git status.' \
     'yafp-screen-codex • Show only the live Codex quota screen.' \
+    'yafp-screen-git • Show commits and local Git changes.' \
     'yafp-screen-resources • Show only the live machine resources screen.' \
     'yafp-screen-themes • List available screen background themes.' \
     'yafp-resources-fix • Show process termination commands.' \

@@ -1,7 +1,10 @@
 import importlib.util
 import io
+import os
 import re
+import subprocess
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -17,6 +20,118 @@ SPEC.loader.exec_module(RENDER)
 
 
 class ScreenRendererTests(unittest.TestCase):
+    def test_live_git_screen_from_a_worktree(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory).resolve()
+            env = {**os.environ, "NO_COLOR": "1", "GIT_CONFIG_GLOBAL": os.devnull,
+                   "GIT_CONFIG_NOSYSTEM": "1", "GIT_CEILING_DIRECTORIES": str(root.parent)}
+
+            def git(*args):
+                subprocess.run(["git", "-c", "user.name=Test", "-c", "user.email=test@example.org",
+                                *args], cwd=root, env=env, capture_output=True, check=True)
+
+            def screen(path=root, view="git", **overrides):
+                output = subprocess.check_output(
+                    [sys.executable, SPEC.origin, "--view", view, "--plain", "--columns", "40",
+                     "--lines", "4"], cwd=path, env={**env, **overrides}, text=True,
+                )
+                return [row.strip() for row in output.splitlines() if row.strip()]
+
+            self.assertEqual(screen(), [" ✕"])
+            outside = screen(view="all")
+            self.assertFalse(any("Git" in row or "" in row for row in outside))
+            git("init")
+            self.assertEqual(screen(view="all")[-1], " 0")
+            self.assertEqual(screen(), [" 0"])
+            color_env = env.copy()
+            color_env.pop("NO_COLOR")
+            for view in ("git", "all"):
+                output = subprocess.check_output(
+                    [sys.executable, SPEC.origin, "--view", view, "--plain", "--columns", "40",
+                     "--lines", "4"], cwd=root, env=color_env, text=True,
+                )
+                self.assertIn("\x1b[92m 0\x1b[0m", output)
+            for name in ("edit", "remove", "rename"):
+                (root / name).write_text(name)
+            git("add", ".")
+            self.assertEqual(screen(), [" 0", "3"])
+            git("commit", "-m", "first")
+            git("commit", "--allow-empty", "-m", "second")
+            self.assertEqual(screen(), [" 2"])
+            with tempfile.TemporaryDirectory() as remote:
+                git("init", "--bare", remote)
+                git("remote", "add", "origin", remote)
+                git("push", "-u", "origin", "HEAD")
+                for _ in range(2):
+                    git("commit", "--allow-empty", "-m", "local")
+                self.assertEqual(screen(), [" 4", "⇡2"])
+                self.assertEqual(screen(view="all")[-1], " 4  ⇡2")
+                git("push", "origin", "HEAD")
+                self.assertEqual(screen(), [" 4"])
+                self.assertEqual(screen(view="all")[-1], " 4")
+                # Rewind only the test branch, retaining the upstream tip.
+                git("checkout", "-b", "pending-pull", "--track", "@{upstream}")
+                git("reset", "--keep", "HEAD~2")
+                self.assertEqual(screen(), [" 2", "⇣2"])
+                self.assertEqual(screen(view="all")[-1], " 2  ⇣2")
+                git("commit", "--allow-empty", "-m", "diverged")
+                self.assertEqual(screen(), [" 3", "⇡1  ⇣2"])
+                self.assertEqual(screen(view="all")[-1], " 3  ⇡1  ⇣2")
+                git("pull", "--no-rebase", "--no-edit")
+                self.assertNotIn("⇣", "".join(screen()))
+                self.assertNotIn("⇣", "".join(screen(view="all")))
+                git("checkout", "-")
+            git("checkout", "--detach", "HEAD~3")
+            git("mv", "rename", "renamed")
+            (root / "edit").write_text("staged")
+            git("add", "edit")
+            (root / "edit").write_text("edited again")
+            git("rm", "remove")
+            subdir = root / "new files"
+            subdir.mkdir()
+            (subdir / "one").touch()
+            (subdir / "two").touch()
+            self.assertEqual(screen(subdir), [" 1", "2  2  1"])
+            self.assertEqual(screen(subdir, view="all")[-1], " 1  2  2  1")
+            self.assertEqual(screen(subdir, view="all", PATH=""), outside)
+            output = subprocess.check_output(
+                [sys.executable, SPEC.origin, "--plain", "--columns", "100", "--lines", "24"],
+                cwd=subdir, env=env, text=True,
+            )
+            band = RENDER.join_tiles([(RENDER.tile(text), None)
+                                      for text in ("1", "2", "2", "1")])
+            self.assertEqual(output.splitlines()[-5:], RENDER.draw(band, 100))
+            self.assertEqual(screen(PATH=""), [" ✕"])
+
+    def test_unavailable_git_fork_has_a_red_cross_in_its_lower_right_corner(self):
+        colored = RENDER.compose_git(None, 11, 12, True)
+        plain = RENDER.compose_git(None, 11, 12, False)
+        self.assertEqual([re.sub(r"\x1b\[\d+m", "", row).rstrip() for row in colored], plain)
+        self.assertIn("\x1b[90m", colored[0])
+        self.assertTrue(all("\x1b[91m" not in row for row in colored[:-5]))
+        self.assertTrue(all("\x1b[91m" in row for row in colored[-5:]))
+        self.assertEqual([row.ljust(10)[5:] for row in plain[-5:]],
+                         ["█   █", " █ █ ", "  █  ", " █ █ ", "█   █"])
+
+    def test_git_art_centers_the_fork_and_count_with_optional_footer(self):
+        for cols, lines in ((80, 24), (140, 44)):
+            art = RENDER.compose_git((246, 0, 0, 0, 0, 0), cols, lines, False)
+            pixels = [(x, y) for y, row in enumerate(art) for x, c in enumerate(row) if c == "█"]
+            xs, ys = zip(*pixels)
+            self.assertLessEqual(abs(min(xs) - (cols - 1 - max(xs))), 1)
+            self.assertLessEqual(abs(min(ys) - (lines - 1 - max(ys))), 1)
+        art = RENDER.compose_git((246, 0, 12, 0, 0, 0), 80, 24, False)
+        self.assertIn("█", "".join(art))
+        self.assertEqual(art[-5:], RENDER.draw(RENDER.join_tiles([(RENDER.tile("12"), None)]), 80, 2))
+        modified = RENDER.compose_git((126, 12, 0, 0, 0, 0), 80, 24, False)
+        self.assertEqual(modified[-5:], RENDER.draw(RENDER.join_tiles([(RENDER.tile("12"), None)]), 80, 2))
+        compact = RENDER.compose_git((126, 12, 0, 0, 0, 0), 40, 4, False)
+        self.assertEqual(compact[-1].strip(), "12")
+        self.assertNotIn("", "".join(art))
+        self.assertNotIn("", "".join(art))
+        frames = RENDER.matrix_frames(art, ["frame"], 80, 24, 0, text="labels", view="git")
+        self.assertTrue(frames)
+
     def test_themed_backgrounds_preserve_art_and_animate_in_each_view(self):
         with patch.dict(RENDER.os.environ, clear=True):
             for view in ("all", "codex", "resources"):

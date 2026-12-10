@@ -604,6 +604,14 @@ the corresponding context functions. Those contexts retain their worker
 uniqueness, configured intervals, unavailable states, and local reset
 countdown. The screen renderer does not make network requests.
 
+For `yafp-screen-git`, the shared Python renderer samples local Git status
+once per display tick. Porcelain v2 supplies the index and worktree states
+and the sampled commit ID for `git rev-list --count`. An unborn branch
+supplies a zero count. This view skips the resource and Codex collectors.
+The combined view uses the same Git sample for a centered third band
+below the resources whenever the current directory belongs to a worktree.
+When Git status is unavailable, the two original bands use the full viewport.
+
 All shells invoke `scripts/unix/screen/render.py` on demand for its
 block-character canvas. The countdown digit bitmaps come from
 TheGiftOfLife's `PixelFont_5x5.iml` and are stored in the renderer. The

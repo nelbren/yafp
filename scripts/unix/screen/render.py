@@ -8,11 +8,18 @@ import os
 import random
 import re
 import shutil
+import subprocess
 import sys
 
 # Digits, period, colon, question mark and O from TheGiftOfLife/PixelFont_5x5.iml.
 # Countdown units and status glyphs follow the same five-row grid.
 GLYPHS = {
+    "⇣": "..#.. ..#.. #.#.# .###. ..#..",
+    "⇡": "..#.. .###. #.#.# ..#.. ..#..",
+    "": "####..# #...##. #..##.# #.#...# #######",
+    "": "##...## ##...## .####.. .#..... ##.....",
+    "": ".#####. ###.### #.....# ###.### .#####.",
+    "": "..###.. ####### .#.#.#. .#.#.#. ..###..",
     "0": "##### #...# #...# #...# #####",
     "1": "...## ....# ....# ....# ....#",
     "2": ".###. #...# ...#. ..#.. #####",
@@ -131,6 +138,9 @@ CODEX_GLYPHS = {
 }
 RESOURCE_LABELS = (("CPU", "C", ""), ("RAM", "R", "▦"),
                    ("SWAP", "S", ""), ("DISK", "D", ""))
+GIT_COMMIT_COLOR = "92"
+# Font Awesome fa-code-fork (U+F126), sampled from the bundled Nerd Font.
+GIT_FORK = ".##....##. #.#....#.# ###....### .#.....##. .#.....##. .#######.. .##....... .##....... ###....... #.#....... .##......."
 
 
 def bitmap(pattern):
@@ -350,6 +360,114 @@ def compact_rows(codex, codex_color, resources, width, height):
     return (prefix + labels)[:height], 0
 
 
+def git_sample():
+    env = dict(os.environ, GIT_TERMINAL_PROMPT="0", GIT_NO_LAZY_FETCH="1", GIT_ALLOW_PROTOCOL="")
+
+    def git(*args):
+        return subprocess.check_output(
+            ["git", "--no-optional-locks", *args], stdin=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL, env=env, timeout=5,
+        )
+
+    try:
+        status = git("status", "--porcelain=v2", "--branch", "--ahead-behind", "-uall")
+        changed = added = deleted = ahead = behind = 0
+        oid = None
+        # Without -z, Git quotes embedded newlines, including in renamed paths.
+        for line in status.split(b"\n"):
+            if line.startswith(b"# branch.oid "):
+                oid = line.split()[-1]
+            elif line.startswith(b"# branch.ab "):
+                _, _, ahead_field, behind_field = line.split()
+                ahead = int(ahead_field)
+                behind = -int(behind_field)  # Porcelain reports the count as -N.
+            elif line.startswith(b"? "):
+                added += 1
+            elif line.startswith(b"u "):
+                changed += 1
+            elif line.startswith((b"1 ", b"2 ")):
+                xy = line[2:4]
+                changed += any(state in xy for state in (b"M", b"T", b"R"))
+                added += b"A" in xy or b"C" in xy
+                deleted += b"D" in xy
+        if oid is None:
+            return None
+        commits = 0 if oid == b"(initial)" else int(git("rev-list", "--count", oid.decode("ascii")))
+        return commits, changed, added, deleted, ahead, behind
+    except (OSError, subprocess.SubprocessError, ValueError):
+        return None
+
+
+def git_counters(sample, color):
+    _, changed, added, deleted, ahead, behind = sample
+    counters = (("⇡", ahead, "93"), ("⇣", behind, "91"),
+                ("", changed, "93"), ("", added, "92"), ("", deleted, "91"))
+    return [(f"{icon}{count}", shade if color else None)
+            for icon, count, shade in counters
+            if count]
+
+
+def pack_git_text(counters, width):
+    footer = []
+    for text, shade in counters:
+        pair = (text[:width], shade)
+        if footer and row_width(footer[-1] + [pair], 2) <= width:
+            footer[-1].append(pair)
+        else:
+            footer.append([pair])
+    return footer
+
+
+def compose_git(sample, cols, lines, color):
+    width, height = cols - 1, lines - 1
+    if width < 1 or height < 1:
+        return []
+    if sample is None:
+        grey, red = ("90", "91") if color else (None, None)
+        fork = bitmap(GIT_FORK)
+        max_horizontal = width // len(fork[0])
+        vertical = min(height // len(fork), max(1, max_horizontal // 2))
+        if vertical and max_horizontal:
+            cross = bitmap("#...# .#.#. ..#.. .#.#. #...#")
+            rows = [((row, grey),) for row in fork[:-len(cross)]]
+            for row, mark in zip(fork[-len(cross):], cross):
+                rows.append(((row[:-len(mark)], grey), (mark, red)))
+            art = draw(rows, cols, min(2 * vertical, max_horizontal), vertical, gap=0)
+        else:
+            row = ((" ", grey), ("✕", red)) if width >= 3 else (("✕", red),)
+            art = draw([row], cols, gap=0)
+        return center_vertically(art, lines)
+
+    counters = git_counters(sample, color)
+    footer = pack_git_text(counters, width)
+    digits = str(sample[0])
+    title_color = GIT_COMMIT_COLOR if color else None
+    tiles = [bitmap(GIT_FORK)] + [bitmap(CODEX_GLYPHS[digit]) for digit in digits]
+    rows = join_tiles([(glyph, title_color) for glyph in tiles])
+    if counters:
+        counter_rows = join_tiles([(tile(text), shade) for text, shade in counters])
+        bands = rows + [()] + counter_rows
+        horizontal = width // max(row_width(row, 2) for row in bands)
+        vertical = min(height // len(bands), max(1, horizontal // 2))
+        if horizontal and vertical:
+            return center_vertically(draw(bands, cols, min(horizontal, 2 * vertical),
+                                          vertical, gap=2), lines)
+    available = height - len(footer) - bool(footer)
+    max_horizontal = width // row_width(rows[0], 2)
+    vertical = min(available // len(rows), max(1, max_horizontal // 2))
+    if vertical > 0 and max_horizontal:
+        art = draw(rows, cols, min(2 * vertical, max_horizontal), vertical, gap=2)
+        if footer:
+            art.append("")
+    else:
+        title = ((f" {digits}"[:width], title_color),)
+        if len(footer) >= height and row_width((title[0], *counters), 2) <= width:
+            return center_vertically(draw([(title[0], *counters)], cols, gap=2), lines)
+        art = draw([title], cols)
+    art.extend(draw(footer[:height - len(art)], cols, gap=2))
+    return center_vertically(art, lines)
+
+
 def compose(view, codex, resources, cols, lines=24, colors=(None,) * 5):
     # Reserve a column against autowrap and a row for the final newline.
     width, height = max(0, cols - 1), max(0, lines - 1)
@@ -544,7 +662,7 @@ AI_WORDS = (
     "AGENT", "TOOL", "PLAN", "REASON", "ACTION", "MEMORY",
     "AI", "ML", "LLM", "NLP", "RAG", "GPU", "MOE", "RLHF",
 )
-MATRIX_WORDS = {"codex": ("CODEX",), "resources": RESOURCE_WORDS,
+MATRIX_WORDS = {"codex": ("CODEX",), "resources": RESOURCE_WORDS, "git": ("GIT",),
                 "all": ("CODEX",) + RESOURCE_WORDS}
 
 
@@ -786,9 +904,35 @@ def scene_frames(name, art, frames, columns, lines, first_step, view):
     return records
 
 
+def sample_art(args, size, colors):
+    cols, lines = size.columns, size.lines
+    if args.view == "git":
+        return compose_git(git_sample(), cols, lines, colors[0] is not None)
+    sample = git_sample() if args.view == "all" else None
+    if sample is None or cols < 2 or lines < 4:
+        return compose(args.view, args.codex, args.resources, cols, lines, colors)
+
+    color = colors[0] is not None
+    commits = (f" {sample[0]}", GIT_COMMIT_COLOR if color else None)
+    tokens = [commits, *git_counters(sample, color)]
+    band = join_tiles([(tile(text.replace(" ", "")), shade) for text, shade in tokens])
+    horizontal = (cols - 1) // row_width(band[0], 3)
+    # Leave room for two five-row graphics, their separators and the bottom margin.
+    vertical = min((lines - 3) // (3 * len(band)), max(1, horizontal // 2))
+    if horizontal and vertical:
+        footer = draw(band, cols, min(horizontal, 2 * vertical), vertical)
+    else:
+        footer = draw(pack_git_text(tokens, cols - 1)[:lines - 3], cols, gap=2)
+    gap = [""] if lines - len(footer) >= 8 else []
+    upper = compose("all", args.codex, args.resources, cols, lines - len(footer) - len(gap), colors)
+    while upper and not upper[0].strip():
+        upper.pop(0)
+    return center_vertically(upper + gap + footer, lines)
+
+
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--view", choices=("all", "codex", "resources"), default="all")
+    parser.add_argument("--view", choices=("all", "codex", "resources", "git"), default="all")
     parser.add_argument("--codex", default="֍⟳d⟳h")
     parser.add_argument("--resources", nargs=4, default=("⟳", "⟳", "⟳", "⟳"))
     parser.add_argument("--colors", nargs=5, default=("90", "90", "90", "90", "90"))
@@ -820,7 +964,7 @@ def main():
     colors = tuple(args.colors) if os.environ.get("NO_COLOR") is None else (None,) * 5
     if args.plain or args.frame or args.frames:
         size = terminal_size(args)
-        art = compose(args.view, args.codex, args.resources, size.columns, size.lines, colors)
+        art = sample_art(args, size, colors)
         if args.frames:
             stripe, phase = args.sweep_state.split(":")
             state = [stripe, int(phase)]
@@ -858,7 +1002,7 @@ def main():
         sys.stdout.flush()
         while True:
             size = terminal_size(args)
-            art = compose(args.view, args.codex, args.resources, size.columns, size.lines, colors)
+            art = sample_art(args, size, colors)
             write_frame(art, size.lines)
             import select
             ready, _, _ = select.select([fd], [], [], 1)

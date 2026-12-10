@@ -37,12 +37,13 @@ class ScreenPtyTests(unittest.TestCase):
                         . {context}
                         yafp-screen() {{ printf '%s\\n' "$@"; }}
                         yafp-screen-codex
+                        yafp-screen-git
                         yafp-screen-resources
                         yafp-screen-themes
                     """],
                     text=True, timeout=5,
                 )
-                self.assertEqual(output.splitlines(), ["codex", "resources", "themes"])
+                self.assertEqual(output.splitlines(), ["codex", "git", "resources", "themes"])
 
     @unittest.skipIf(pty is None, "Unix shells are unavailable on this platform")
     def test_theme_list_frames_the_renderer_catalog(self):

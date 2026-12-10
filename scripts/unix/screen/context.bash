@@ -13,8 +13,8 @@ yafp-screen() {
         yafp_preview_frame "$themes" '' fit-content ' yafp-screen-themes'
         return
         ;;
-    0:all|1:all|1:resources|1:codex) ;; *)
-        printf '%s\n' 'Usage: yafp-screen [resources|codex|themes]' >&2
+    0:all|1:all|1:resources|1:codex|1:git) ;; *)
+        printf '%s\n' 'Usage: yafp-screen [resources|codex|git|themes]' >&2
         return 2 ;;
     esac
     if [ ! -t 0 ] || [ ! -t 1 ]; then
@@ -40,7 +40,7 @@ yafp-screen() {
     printf '\0337\033[?1049h\033[?25l\033[H'
     while :; do
         args=(--view "$view" --columns "${COLUMNS:-80}" --lines "${LINES:-24}")
-        if [ "$view" != resources ]; then
+        if [ "$view" = all ] || [ "$view" = codex ]; then
             yafp_codex_context
             codex=${yafp_ctx_codex_token:-֍dh}
             codex_color=${yafp_ctx_codex_color:-90}
@@ -50,7 +50,7 @@ yafp-screen() {
             fi
             args+=(--codex "$codex")
         fi
-        if [ "$view" != codex ]; then
+        if [ "$view" = all ] || [ "$view" = resources ]; then
             yafp_resources_context
             args+=(--resources)
             if [ "${yafp_ctx_resource_state:-}" = disabled ]; then
@@ -119,6 +119,10 @@ yafp-screen() {
 
 yafp-screen-codex() {
     yafp-screen codex "$@"
+}
+
+yafp-screen-git() {
+    yafp-screen git "$@"
 }
 
 yafp-screen-resources() {
