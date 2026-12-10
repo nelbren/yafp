@@ -22,8 +22,9 @@ configured upstream. A red downward arrow such as `⇣3` means three upstream
 commits are pending pull. Both Git views use the locally stored upstream
 reference and show each arrow only when its count is positive.
 
-Below the commit count, `` shows modified files, `` shows new files and
-`` shows deletions. The icons and counts use large block characters when
+Both views use the prompt colors for file icons and counts. Modified files
+(``) appear in bright yellow, new files (``) in bright cyan and deletions
+(``) in bright red. The icons and counts use large block characters when
 both rows fit. Only nonzero counts appear. They include staged and
 unstaged changes, and each untracked file counts individually. Renames and
 conflicts count as modifications. In a small terminal the screen uses the

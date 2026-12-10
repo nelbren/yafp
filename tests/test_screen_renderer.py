@@ -103,6 +103,11 @@ class ScreenRendererTests(unittest.TestCase):
             self.assertEqual(output.splitlines()[-5:], RENDER.draw(band, 100))
             self.assertEqual(screen(PATH=""), [" ✕"])
 
+    def test_git_file_counters_match_prompt_colors(self):
+        sample = (122, 5, 2, 1, 0, 0)
+        self.assertEqual(RENDER.git_counters(sample, True),
+                         [("5", "93"), ("2", "96"), ("1", "91")])
+
     def test_unavailable_git_fork_has_a_red_cross_in_its_lower_right_corner(self):
         colored = RENDER.compose_git(None, 11, 12, True)
         plain = RENDER.compose_git(None, 11, 12, False)

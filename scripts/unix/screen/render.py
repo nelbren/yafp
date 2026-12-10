@@ -401,7 +401,7 @@ def git_sample():
 def git_counters(sample, color):
     _, changed, added, deleted, ahead, behind = sample
     counters = (("⇡", ahead, "93"), ("⇣", behind, "91"),
-                ("", changed, "93"), ("", added, "92"), ("", deleted, "91"))
+                ("", changed, "93"), ("", added, "96"), ("", deleted, "91"))
     return [(f"{icon}{count}", shade if color else None)
             for icon, count, shade in counters
             if count]

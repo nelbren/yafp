@@ -1,6 +1,6 @@
 # Yet Another Fancy Prompt for PowerShell
 #
-# v0.6.0 - 2026-12-10 - nelbren@nelbren.com
+# v0.6.1 - 2026-12-10 - nelbren@nelbren.com
 #
 # Provides a themed prompt with Git and Python virtual environment information.
 
