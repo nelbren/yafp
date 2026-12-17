@@ -124,38 +124,51 @@ $global:YAFP_CLOCK = 1
 
 ## Help and banners
 
-Use `yafp-help` to list the main YAFP commands with a short description:
+Use `yafp-help` to browse commands by category. Colored headings and matching
+icons group Git, resources, macOS swap, Codex, screens, configuration and
+diagnostics. Command names stay yellow with white descriptions. Only Bash
+and zsh on macOS show the swap group. The example shows the macOS catalog.
+
+Each category is a parent. Gray branches connect its commands, with
+`└──` marking the last or only command in each group.
 
 ```text
-┌──────────────────────────────────────────────────────────────────────┐
-│                              yafp-help                              │
-├──────────────────────────────────────────────────────────────────────┤
-│ yafp-status • Show remote status and refresh timer.                  │
-│ yafp-git • List files behind the Git counters.                       │
-│ yafp-refresh • Request an immediate remote refresh.                  │
-│ yafp-ack • Acknowledge the current remote error alert.               │
-│ yafp-reload • Reload YAFP in the current shell.                      │
-│ yafp-stats • Show command execution statistics.                      │
-│ yafp-msgs • Show all prompt banners in severity order.               │
-│ yafp-help • Show available YAFP commands.                            │
-│ yafp-codex • Show cached Codex quota and authentication status.      │
-│ yafp-resources • Show the latest RAM, swap, CPU, and disk sample.    │
-│ yafp-screen • Show Codex quota, resources and local Git status.      │
-│ yafp-screen-codex • Show only the live Codex quota screen.           │
-│ yafp-screen-git • Show commits and local Git changes.                │
-│ yafp-screen-resources • Show only the live machine resources screen. │
-│ yafp-screen-themes • List available screen background themes.        │
-│ yafp-resources-fix • Show process termination commands.              │
-│ yafp-demo-resources • Simulate resource load and colors.             │
-└──────────────────────────────────────────────────────────────────────┘
+┌─────────────────────────────────────────────────────────────────────────────┐
+│                                  yafp-help                                 │
+├─────────────────────────────────────────────────────────────────────────────┤
+│   Git and remotes                                                          │
+│    ├──  yafp-status • Show remote status and refresh timer.                │
+│    ├──  yafp-git • List files behind the Git counters.                     │
+│    ├──  yafp-refresh • Request an immediate remote refresh.                │
+│    └──  yafp-ack • Acknowledge the current remote error alert.             │
+│   Machine resources                                                        │
+│    ├──  yafp-resources • Show the latest RAM, swap, CPU, and disk sample.  │
+│    ├──  yafp-resources-fix • Show process termination commands.            │
+│    └──  yafp-demo-resources • Simulate resource load and colors.           │
+│   Swap on macOS                                                            │
+│    ├──  yafp-swap • macOS pressure and swap rates (--watch every 5s).      │
+│    ├──  yafp-swap-top • macOS resident RAM ranking (-n N, default 10).     │
+│    └──  yafp-swap-clean • macOS assisted app quit (--dry-run to simulate). │
+│ ֍  Codex                                                                    │
+│    └──  yafp-codex • Show cached Codex quota and authentication status.    │
+│   Screen and backgrounds                                                   │
+│    ├──  yafp-screen • Show Codex quota, resources and local Git status.    │
+│    ├── ֍ yafp-screen-codex • Show only the live Codex quota screen.         │
+│    ├──  yafp-screen-git • Show commits and local Git changes.              │
+│    ├──  yafp-screen-resources • Show the live resource screen.             │
+│    └──  yafp-screen-themes • List available screen background themes.      │
+│   Configuration                                                            │
+│    └──  yafp-reload • Reload YAFP in the current shell.                    │
+│   Help and diagnostics                                                     │
+│    ├──  yafp-help • Show available YAFP commands.                          │
+│    ├──  yafp-msgs • Show all prompt banners in severity order.             │
+│    ├──  yafp-stats • Show command execution statistics.                    │
+│    └──  yafp-demo • Preview the prompt and remote status.                  │
+└─────────────────────────────────────────────────────────────────────────────┘
 ```
 
-`yafp-help` and `yafp-msgs` fit their gray frames to the longest visible line
-in Bash, zsh, and PowerShell. Help retains yellow names, neutral
-separators, and white descriptions. The catalog preserves success, warning,
-and error order, parentheses, and each banner's background colors, including
-light/dark variants. Long lines wrap inside the frame; margins and borders
-reset to their own color.
+The frames fit their longest visible line and wrap on narrow terminals.
+Set `NO_COLOR=1` for uncolored reports. Icons and text remain visible.
 
 Use `yafp-msgs` in Bash, zsh, or PowerShell to preview all prompt banners, including
 their detailed and compact variants. It prints green banners first, then
@@ -177,12 +190,12 @@ including an interrupted command, counts as failed:
 
 ```text
 ┌────────────────────────┐
-│      ∑ yafp-stats      │
+│       yafp-stats      │
 ├────────────────────────┤
 │  Succeeded: 38 (090%) │
 │  Failed:     4 (010%) │
 │ ━━━━━━━━━━━━━━━━━━━━━━ │
-│ ∑ Total:     42 (100%) │
+│  Total:     42 (100%) │
 └────────────────────────┘
 ```
 

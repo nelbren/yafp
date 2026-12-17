@@ -55,12 +55,15 @@ yafp_collect_cpu_linux() {
 }
 
 yafp_collect_resources() {
-    local platform memory cpu disk
+    local platform memory cpu disk alert
     local ram_used=- ram_total=- swap_used=- swap_total=- disk_used=- disk_total=-
     platform=$(uname -s)
     case "$platform" in
         Darwin)
-            memory=$(yafp_collect_memory_macos)
+            if ! memory=$(python3 -B "${BASH_SOURCE[0]%/*}/swap.py" "${3:-/dev/null}" 2>/dev/null); then
+                memory=$(yafp_collect_memory_macos)
+                memory="${memory:-$'- -\n- -'}"$'\nmac90'
+            fi
             # The second sample avoids the average since boot.
             cpu=$(top -l 2 -s 1 -n 0 2>/dev/null | awk '
                 /CPU usage:/ { idle=$7; found=1 }
@@ -76,13 +79,14 @@ yafp_collect_resources() {
     {
         IFS=' ' read -r ram_used ram_total
         IFS=' ' read -r swap_used swap_total
+        IFS= read -r alert || alert=''
     } <<< "$memory"
     # The HOME volume includes user data on APFS.
     disk=$(df -Pk "${2:-$HOME}" 2>/dev/null | awk 'NR==2 { print $3, $2 }')
     IFS=' ' read -r disk_used disk_total <<< "$disk"
-    printf '%s %s %s %s %s %s %s %s\n' "$1" \
+    printf '%s %s %s %s %s %s %s %s%s\n' "$1" \
         "${ram_used:--}" "${ram_total:--}" "${swap_used:--}" \
-        "${swap_total:--}" "${cpu:--}" "${disk_used:--}" "${disk_total:--}"
+        "${swap_total:--}" "${cpu:--}" "${disk_used:--}" "${disk_total:--}" "${alert:+ $alert}"
 }
 
 yafp_linux_process_snapshot() {
@@ -178,7 +182,7 @@ yafp_collect_top_processes() {
 if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
     # Atomic publication; cache contents are never executed.
     umask 077
-    yafp_collect_resources "$2" "$3" > "$1.tmp" && mv -f -- "$1.tmp" "$1"
+    yafp_collect_resources "$2" "$3" "${1%/*}" > "$1.tmp" && mv -f -- "$1.tmp" "$1"
     yafp_collect_top_processes rss > "$1.processes.tmp" && mv -f -- "$1.processes.tmp" "$1.processes"
     yafp_collect_top_processes pcpu > "$1.cpu-processes.tmp" && mv -f -- "$1.cpu-processes.tmp" "$1.cpu-processes"
 fi

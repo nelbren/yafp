@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+unset NO_COLOR
 # Run with Bash and zsh to check the shared contract.
 if [ -n "${ZSH_VERSION:-}" ]; then emulate -LR zsh -o KSH_ARRAYS; fi
 set -eo pipefail
@@ -83,7 +84,7 @@ body="$(demo_body "$out")"
 while IFS= read -r line; do
     [ -n "$line" ] || continue
     prefix=${line%%"$SERVER_OS_EMOJI ↦["*}
-    [ "${#prefix}" -eq 12 ] || fail "Demo prompt is not aligned: $line"
+    [ "${#prefix}" -eq 14 ] || fail "Demo prompt is not aligned: $line"
 done <<< "$body"
 if yafp-demo-resources invalid >/dev/null 2>&1; then fail 'Invalid demo resource accepted'; fi
 yafp-demo-resources ALL >/dev/null
@@ -185,8 +186,23 @@ check_resource_report() {
             assert_contains "$out" "$(printf '\033[0;%sm' "$color")$size" "Process RAM uses swap color $color"
         done < "$YAFP_RESOURCE_DIR/sample.processes"
     done
+    for sample_case in '0 91' '64 93' '4096 92' '2048 90'; do
+        read -r swap_used color <<< "$sample_case"
+        printf '%s 8192 16384 %s 4096 25 750 1000 mac%s\n' "$SECONDS" "$swap_used" "$color" > "$YAFP_RESOURCE_DIR/sample"
+        yafp_resources_context
+        [ "${yafp_ctx_resource_colors[2]}" = "$color" ] || fail 'Pressure color lost'
+        out="$(yafp-resources)"
+        assert_contains "$out" "$(printf '\033[0;%sm' "$color")1.5 GiB" 'Pressure tree color'
+        yafp_strip_terminal_styles "$out"
+        case "$yafp_plain_text" in
+            *SWAP:*'├──  process-a'*'├──  process-b'*'└──  process-c'*) ;;
+            *) fail "Missing RAM tree under SWAP: $yafp_plain_text" ;;
+        esac
+    done
     out="$(yafp-resources-fix)"
+    assert_contains "$out" ' Display only.' 'Fix warning'
     for pid in 321 654 987 123 456 789; do
+        assert_contains "$out" " $pid" 'Fix PID'
         assert_contains "$out" $'\033[0;91m sudo kill -9 '"$pid" 'Fix report shows the red command for each process'
     done
     yafp_strip_terminal_styles "$out"

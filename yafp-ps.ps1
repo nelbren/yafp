@@ -1,6 +1,6 @@
 # Yet Another Fancy Prompt for PowerShell
 #
-# v0.6.1 - 2026-12-10 - nelbren@nelbren.com
+# v0.7.0 - 2026-12-16 - nelbren@nelbren.com
 #
 # Provides a themed prompt with Git and Python virtual environment information.
 
@@ -395,7 +395,7 @@ function Start-YafpRemoteCheck {
     Clear-YafpRemoteJobs
 
     if ($script:YafpRemoteJobs.ContainsKey($CacheFile)) {
-        return
+        return 'pending'
     }
 
     $lockDir = "$CacheFile.lock"
@@ -407,7 +407,7 @@ function Start-YafpRemoteCheck {
         $lockAge = ([DateTime]::UtcNow -
             (Get-Item -LiteralPath $lockDir).LastWriteTimeUtc).TotalSeconds
         if ($lockAge -lt $staleAfter) {
-            return
+            return 'pending'
         }
         Remove-Item -LiteralPath $lockDir -Force -ErrorAction Ignore
         if (Test-Path -LiteralPath $lockDir) {
@@ -490,6 +490,7 @@ function Start-YafpRemoteCheck {
     } -ArgumentList $RepoRoot, $LocalRef, $Upstream, $RemoteName, $CacheFile
 
     $script:YafpRemoteJobs[$CacheFile] = $job
+    return 'requested'
 }
 
 function Test-YafpGitCommand {
@@ -611,7 +612,7 @@ function Invoke-YafpReload {
     }
     if (-not $Quiet) {
         . (Join-Path $script:YafpRoot 'scripts/windows/preview/lib/frame.ps1')
-        Write-YafpPreviewFrame -Text 'YAFP reloaded in the current shell.' -FitContent -Title ' yafp-reload'
+        Write-YafpPreviewFrame -Text "`e[92m YAFP reloaded in the current shell.`e[0m" -FitContent -Title ' yafp-reload'
     }
 }
 
@@ -745,12 +746,13 @@ function Get-YafpRemoteContext {
 
     if ($ForceRefresh -or -not $remoteContext -or
         ($now - $checkedAt) -ge $interval) {
+        $requestState = $null
         $checkRequested = $false
         try {
-            Start-YafpRemoteCheck -RepoRoot $RepoRoot -LocalRef "$localRef" `
+            $requestState = Start-YafpRemoteCheck -RepoRoot $RepoRoot -LocalRef "$localRef" `
                 -Upstream "$upstream" -RemoteName "$remoteName" `
                 -CacheFile $cacheFile
-            $checkRequested = $true
+            $checkRequested = [bool]$requestState
         }
         catch {}
 
@@ -772,6 +774,9 @@ function Get-YafpRemoteContext {
     }
 
 
+    if ($ForceRefresh -and $remoteContext) {
+        $remoteContext | Add-Member -NotePropertyName RequestState -NotePropertyValue $requestState -Force
+    }
     $jobIsRunning = $script:YafpRemoteJobs.ContainsKey($cacheFile) -and
         $script:YafpRemoteJobs[$cacheFile].State -notin @(
             'Completed', 'Failed', 'Stopped'
@@ -1059,14 +1064,17 @@ function Show-YafpStatus {
 }
 
 function Invoke-YafpRefresh {
-    $message = 'Remote refresh unavailable.'
+    $message = "`e[93m Remote refresh unavailable.`e[0m"
     if (Get-Command git -ErrorAction Ignore) {
         $top = git rev-parse --show-toplevel 2>$null
         $branch = git symbolic-ref --short HEAD 2>$null
         if ($top -and $branch) {
             $remote = Get-YafpRemoteContext -RepoRoot "$top" -Branch "$branch" -ForceRefresh
-            if ($remote -and ($remote.State -eq 'checking' -or $remote.Refreshing)) {
-                $message = 'Background remote refresh requested.'
+            if ($remote -and $remote.PSObject.Properties['RequestState']) {
+                switch ($remote.RequestState) {
+                    pending { $message = "`e[96m Remote refresh already in progress.`e[0m" }
+                    requested { $message = "`e[92m Background remote refresh requested.`e[0m" }
+                }
             }
         }
     }
@@ -1076,7 +1084,7 @@ function Invoke-YafpRefresh {
 }
 
 function Confirm-YafpRemoteAlert {
-    $message = 'No remote error alert to acknowledge.'
+    $message = "`e[96m No remote error alert to acknowledge.`e[0m"
     if (Get-Command git -ErrorAction Ignore) {
         $top = git rev-parse --show-toplevel 2>$null
         $branch = git symbolic-ref --short HEAD 2>$null
@@ -1084,7 +1092,7 @@ function Confirm-YafpRemoteAlert {
             $remote = Get-YafpRemoteContext -RepoRoot "$top" -Branch "$branch"
             if ($remote -and $remote.State -eq 'error') {
                 $script:YafpRemoteOfflineAcknowledged = $true
-                $message = 'Remote error alert acknowledged.'
+                $message = "`e[92m Remote error alert acknowledged.`e[0m"
             }
         }
     }
@@ -1132,14 +1140,14 @@ function Show-YafpGit {
     . (Join-Path $script:YafpRoot 'scripts/windows/preview/lib/frame.ps1')
 
     $report = if (-not (Get-Command git -ErrorAction Ignore)) {
-        'Git is unavailable.'
+        "`e[91m Git is unavailable.`e[0m"
     }
     else {
         try {
             $lines = git --no-optional-locks -c core.quotePath=false status --porcelain=v1 2>$null
             if ($LASTEXITCODE -ne 0) { throw 'Git status failed.' }
             if (-not $lines) {
-                ' Working tree clean.'
+                "`e[92m Working tree clean.`e[0m"
             }
             else {
                 $deleted = ''
@@ -1182,7 +1190,7 @@ function Show-YafpGit {
             }
         }
         catch {
-            'Git status unavailable in this directory.'
+            "`e[93m Git status unavailable in this directory.`e[0m"
         }
     }
     Write-YafpPreviewFrame -Text $report -FitContent -Title ' yafp-git'
@@ -1197,31 +1205,28 @@ function Show-YafpHelp {
         Write-YafpPreviewFrame -Text (ConvertTo-YafpPreviewText -Records $records) -FitContent -Title ' yafp-help'
         return
     }
-    foreach ($entry in @(
-        @{ Name = 'yafp-status'; Description = 'Show remote status and refresh timer.' }
-        @{ Name = 'yafp-git'; Description = 'List files behind the Git counters.' }
-        @{ Name = 'yafp-refresh'; Description = 'Request an immediate remote refresh.' }
-        @{ Name = 'yafp-ack'; Description = 'Acknowledge the current remote error alert.' }
-        @{ Name = 'yafp-reload'; Description = 'Reload YAFP in the current shell.' }
-        @{ Name = 'yafp-stats'; Description = 'Show command execution statistics.' }
-        @{ Name = 'yafp-msgs'; Description = 'Show all prompt banners in severity order.' }
-        @{ Name = 'yafp-help'; Description = 'Show available YAFP commands.' }
-        @{ Name = 'yafp-codex'; Description = 'Show cached Codex quota and authentication state.' }
-        @{ Name = 'yafp-resources'; Description = 'Show the latest RAM, swap, CPU, and disk sample.' }
-        @{ Name = 'yafp-screen'; Description = 'Show Codex quota, resources and local Git status.' }
-        @{ Name = 'yafp-screen-codex'; Description = 'Show only the live Codex quota screen.' }
-        @{ Name = 'yafp-screen-git'; Description = 'Show commits and local Git changes.' }
-        @{ Name = 'yafp-screen-resources'; Description = 'Show only the live machine resources screen.' }
-        @{ Name = 'yafp-screen-themes'; Description = 'List available screen background themes.' }
-        @{ Name = 'yafp-resources-fix'; Description = 'Show process termination commands.' }
-        @{ Name = 'yafp-demo-resources'; Description = 'Simulate resource load and colors.' }
-    )) {
-        Write-YafpText -Text $entry.Name -ForegroundColor Yellow `
-            -BackgroundColor $null -NoNewline
-        Write-YafpText -Text ' • ' -ForegroundColor Gray `
-            -BackgroundColor $null -NoNewline
-        Write-YafpText -Text $entry.Description -ForegroundColor White `
-            -BackgroundColor $null
+    $tone = '97'
+    $skip = $false
+    $catalog = @(Get-Content -LiteralPath (Join-Path $script:YafpRoot 'scripts/common/preview/help.txt') -Encoding utf8)
+    for ($i = 0; $i -lt $catalog.Count; $i++) {
+        $code, $icon, $name, $description = $catalog[$i].Split('|')
+        if ($code) {
+            $skip = $description -eq 'macOS'
+            $tone = $code
+            if (-not $skip) {
+                $heading = if ($env:NO_COLOR) { "$icon  $name" } else { "`e[1;${tone}m$icon  $name`e[0m" }
+                Write-YafpText -Text $heading -ForegroundColor White -BackgroundColor $null
+            }
+            continue
+        }
+        if ($skip) { continue }
+        $branch = if ($i + 1 -lt $catalog.Count -and $catalog[$i + 1].StartsWith('|')) { '├──' } else { '└──' }
+        Write-YafpText -Text "   $branch " -ForegroundColor DarkGray -BackgroundColor $null -NoNewline
+        $prefix = if ($env:NO_COLOR) { "$icon " } else { "`e[${tone}m$icon`e[0m " }
+        Write-YafpText -Text $prefix -ForegroundColor White -BackgroundColor $null -NoNewline
+        Write-YafpText -Text $name -ForegroundColor Yellow -BackgroundColor $null -NoNewline
+        Write-YafpText -Text ' • ' -ForegroundColor Gray -BackgroundColor $null -NoNewline
+        Write-YafpText -Text $description -ForegroundColor White -BackgroundColor $null
     }
 }
 
@@ -1248,7 +1253,7 @@ function Show-YafpStats {
         "$succeededCount ($succeededRate%)"
     $failedText = " $('Failed:'.PadRight(10)) " +
         "$failedCount ($failedRate%)"
-    $totalText = "∑ $('Total:'.PadRight(10)) $totalCount (100%)"
+    $totalText = " $('Total:'.PadRight(10)) $totalCount (100%)"
     . (Join-Path $script:YafpRoot 'scripts/windows/preview/lib/frame.ps1')
 
     if ($DirectConsole) {
@@ -1258,7 +1263,7 @@ function Show-YafpStats {
             $escape = [char]27
             $report = "$escape[92m$succeededText$escape[0m`n$escape[91m$failedText$escape[0m`n" +
                 "$escape[37m$separator$escape[0m`n$escape[97m$totalText$escape[0m"
-            Write-YafpPreviewFrame -Text $report -DirectConsole -FitContent -Title '∑ yafp-stats'
+            Write-YafpPreviewFrame -Text $report -DirectConsole -FitContent -Title ' yafp-stats'
         }
         finally {
             if ([int]$originalColor -ge 0) { [Console]::ForegroundColor = $originalColor }
@@ -1277,7 +1282,7 @@ function Show-YafpStats {
         Write-YafpText -Text $totalText `
             -ForegroundColor White -BackgroundColor $null
     } 6>&1)
-    Write-YafpPreviewFrame -Text (ConvertTo-YafpPreviewText -Records $records) -FitContent -Title '∑ yafp-stats'
+    Write-YafpPreviewFrame -Text (ConvertTo-YafpPreviewText -Records $records) -FitContent -Title ' yafp-stats'
 }
 
 function Install-YafpExitEvent {
@@ -1888,7 +1893,8 @@ function global:Show-YafpScreen {
     }
     $renderer = Join-Path $script:YafpRoot 'scripts/unix/screen/render.py'
     if ($View -eq 'themes') {
-        $themes = & $python.Source $renderer --list-themes
+        $configured = Get-Variable YAFP_SCREEN_BACKGROUND -Scope Global -ValueOnly -ErrorAction Ignore
+        $themes = & $python.Source -X utf8 $renderer --theme-table "--background=$configured"
         if ($LASTEXITCODE -ne 0) { return }
         . (Join-Path $script:YafpRoot 'scripts/windows/preview/lib/frame.ps1')
         Write-YafpPreviewFrame -Text ($themes -join "`n") -FitContent -Title ' yafp-screen-themes'

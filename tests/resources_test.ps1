@@ -1,5 +1,6 @@
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
+$env:NO_COLOR = $null
 $env:YAFP_METRICS_DISABLED = '1'
 $env:COMPUTERNAME = 'yafp-test'
 $env:USERNAME = 'yafp-test'
@@ -49,8 +50,8 @@ $allColors = [regex]::Matches($demoAll, '\x1b\[(97|93|91)m') | ForEach-Object
 if ($allText -ne ($expectedGroups -join "`n`n") -or ($allColors -join ',') -ne ('97,93,91,' * 4).TrimEnd(',')) {
     throw 'Resource demo ALL must separate all four sets of colors in order'
 }
-$prefixes = @([regex]::Matches($allText, '(?m)^(CPU|MEMORY|SWAP|DISK) \d+% +(?=)') | ForEach-Object { $_.Value })
-if ($prefixes.Count -ne 12 -or @($prefixes | Where-Object Length -NE 12).Count -ne 0) {
+$prefixes = @([regex]::Matches($allText, '(?m)^[] (CPU|MEMORY|SWAP|DISK) \d+% +(?=)') | ForEach-Object { $_.Value })
+if ($prefixes.Count -ne 12 -or @($prefixes | Where-Object Length -NE 14).Count -ne 0) {
     throw 'Resource demo prompt is not aligned'
 }
 if ($null -ne $script:YafpResourceJob -or $null -ne $script:YafpResourceSample) {
@@ -312,7 +313,9 @@ try {
             throw 'Fix frame omitted its title or did not fit its longest row'
         }
         $plain = $plain -replace ' │\r?\n│ ', ''
+        if (-not $plain.Contains(' Display only.')) { throw 'Missing warning' }
         foreach ($processId in @(321, 654, 987, 123, 456, 789)) {
+            if (-not $plain.Contains(" $processId")) { throw 'Missing PID' }
             $command = "Start-Process pwsh -Verb RunAs -ArgumentList '-NoProfile -Command `"Stop-Process -Id $processId -Force`"'"
             if (-not $plain.Contains($command)) { throw "Fix report omitted the command for process $processId" }
         }

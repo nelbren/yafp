@@ -284,6 +284,7 @@ function global:Show-YafpDemoResources {
         [string]$Resource = 'CPU'
     )
 
+    $icons = @('', '', '', '')
     $names = @('CPU', 'MEMORY', 'SWAP', 'DISK')
     $groups = if ($Resource -eq 'ALL') { $names } else { $Resource }
     $indices = @{ CPU = 0; MEMORY = 1; RAM = 1; MEMORIA = 1; SWAP = 2; DISK = 3; DISCO = 3 }
@@ -307,7 +308,9 @@ function global:Show-YafpDemoResources {
                 $context = [pscustomobject]@{
                     Resources = [pscustomobject]@{ Segments = $segments; Separator = $separator; Suffix = '' }
                 }
-                Write-Host ('{0,-10}  ' -f "$($names[$index]) $load%") -NoNewline
+                Write-YafpText -Text ('{0} {1,-10}' -f $icons[$index], "$($names[$index]) $load%") `
+                    -ForegroundColor $segments[$index].Foreground -BackgroundColor $null -NoNewline
+                Write-Host '  ' -NoNewline
                 Write-YafpOsIcon -Context $context
                 Write-Host ' ' -NoNewline
                 Write-YafpResources -Context $context
@@ -353,6 +356,7 @@ function global:Show-YafpResourceReport {
     $resource = Get-YafpResourceContext
     $sample = $null
     $state = 'disabled'; $age = ''; $ageColor = 90
+    $accents = @(96, 95, 96, 94)
     $labels = @('          CPU:', '          RAM:', '         SWAP:', '  Disk (HOME):')
     $used = @($null, $null, $null); $totals = @($null, $null, $null)
     if ($null -ne $resource) {
@@ -387,7 +391,7 @@ function global:Show-YafpResourceReport {
             $unitIndex = if ($index -eq 3) { 0 } else { 1 }
             $detail = ' · ' + (Format-YafpResourceCapacity -UnitIndex $unitIndex -Amounts @($used[$index - 1], $totals[$index - 1]))
         }
-        $report += "`n$($labels[$index]) $escape[$($color)m$value$detail$escape[0m"
+        $report += "`n$escape[$($accents[$index])m$($labels[$index])$escape[0m $escape[$($color)m$value$detail$escape[0m"
         switch ($index) {
             0 { $processProperty = 'TopCpuProcesses'; $processMetric = 'CpuPercent' }
             2 { $processProperty = 'TopProcesses'; $processMetric = 'RamMiB' }
@@ -415,16 +419,19 @@ function global:Show-YafpResourceReport {
                 $process = $processes[$processIndex]
                 $processName = $process.Name.PadRight($processNameWidth)
                 $processSize = $processSizes[$processIndex].PadLeft($processSizeWidth)
-                $report += "`n$escape[90m${processIndent}${branch}$escape[0m $processName " +
+                $report += "`n$escape[90m${processIndent}${branch}$escape[0m $escape[97m$processName$escape[0m " +
                     "$escape[$($color)m$processSize$escape[0m"
                 if ($ShowTerminationCommands) {
-                    $report += "  $escape[91m " +
+                    $report += "  $escape[96m $($process.Id)$escape[0m  $escape[91m " +
                         "Start-Process pwsh -Verb RunAs -ArgumentList '-NoProfile -Command `"Stop-Process -Id $($process.Id) -Force`"'$escape[0m"
                 }
             }
         }
     }
     . (Join-Path $script:YafpRoot 'scripts/windows/preview/lib/frame.ps1')
+    if ($ShowTerminationCommands) {
+        $report += "`n$escape[93m Display only. Forced exits can lose unsaved work.$escape[0m"
+    }
     $title = if ($ShowTerminationCommands) { ' yafp-resources-fix' } else { ' yafp-resources' }
     Write-YafpPreviewFrame -Text $report -FitContent -Title $title
     if ($state -eq 'disabled') {

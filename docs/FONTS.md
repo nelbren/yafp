@@ -81,7 +81,7 @@ for RAM. CPU uses `` (`U+F2DB`), SWAP uses `` (`U+F0EC`), and disk uses
 `` (`U+F0A0`). State reuses `` (`U+F21E`), sample age uses ``
 (`U+F017`), and missing values use a gray `` (`U+F059`). The refresh icon
 `` and cached data retain their monitoring semantics. Process branches use
-gray, names use the normal text color, and values inherit the CPU or SWAP
+gray, names use bright white, and values inherit the CPU or SWAP
 color. `yafp-resources-fix` adds the `` skull and termination command in
 intense red. The skull is Font Awesome's `fa-skull`, remapped to `U+EE15` by
 Nerd Fonts.
@@ -89,9 +89,15 @@ Nerd Fonts.
 Each diagnostic title centers its icon with the command name. The title icons
 are `` for remote status, `֍` for Codex quota, `` for resources and their
 demo, `` (`U+F0AD`, wrench) for resource termination commands, `` for help,
-`` (`U+F0A1`, bullhorn) for messages, `∑` for statistics, and `` for the demo
+`` (`U+F0A1`, bullhorn) for messages, `` for statistics, and `` for the demo
 preview. Startup update, `yafp-refresh`, and `yafp-reload` use ``.
 `yafp-ack` uses ``.
+
+The bar chart `` (U+F080) marks statistics and totals. The hashtag ``
+(U+F292) identifies PIDs. The swap reports use `` for compression, ``
+for usage, `` for free capacity and `` / `` for swap in and out.
+`` marks information and `` flags a warning. The background catalog
+pairs each theme name with an icon and marks the configured mode with ``.
 
 References: [Font Awesome][font-awesome] and the [Nerd Fonts catalog][nerd-glyphs].
 

@@ -36,6 +36,9 @@ view shows ` ✕`. With `NO_COLOR`, the X keeps the same shape.
 
 Run `yafp-screen-themes` to display a framed table of available backgrounds and
 modes, one per row. The equivalent command is `yafp-screen themes`.
+Each entry has a distinct glyph and color. A check `` marks the configured
+mode, including `random` or `off`. Unrecognized settings resolve to `off`.
+With `NO_COLOR=1` the symbols and selection remain visible.
 
 ![Tron light cycles turning across the terminal grid][tron-preview]
 

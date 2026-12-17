@@ -17,11 +17,11 @@ yafp_git_report() {
     fi
 
     if ! command -v git >/dev/null 2>&1; then
-        report='Git is unavailable.'
+        report=$'\033[91m Git is unavailable.\033[0m'
     elif ! gitstatus="$(command git --no-optional-locks -c core.quotePath=false status --porcelain=v1 2>/dev/null)"; then
-        report='Git status unavailable in this directory.'
+        report=$'\033[93m Git status unavailable in this directory.\033[0m'
     elif [ -z "$gitstatus" ]; then
-        report=' Working tree clean.'
+        report=$'\033[92m Working tree clean.\033[0m'
     else
         # Keep case patterns outside command substitution for macOS Bash 3.2.
         report=''

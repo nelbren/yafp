@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+unset NO_COLOR
 # Shared Bash/zsh presentation contract, with a local Git fixture.
 if [ -n "${ZSH_VERSION:-}" ]; then emulate -LR zsh -o KSH_ARRAYS; fi
 set -eo pipefail
@@ -9,6 +10,7 @@ export TERM=xterm-256color YAFP_NO_INSTALL_HOOKS=1 YAFP_METRICS_DISABLED=1
 cp "$ROOT_DIR/yafp-ps1.bash" "$ROOT_DIR/yafp-ps1.zsh" "$TEST_ROOT/"
 cp -R "$ROOT_DIR/themes" "$TEST_ROOT/themes"
 mkdir -p "$TEST_ROOT/scripts/unix/preview"
+cp -R "$ROOT_DIR/scripts/common" "$TEST_ROOT/scripts/"
 cp -R "$ROOT_DIR/scripts/unix/preview/lib" "$TEST_ROOT/scripts/unix/preview/lib"
 sed '/^YAFP_THEME=/d' "$ROOT_DIR/yafp-cfg.bash.example" > "$TEST_ROOT/yafp-cfg.bash"
 sed '/^YAFP_THEME=/d' "$ROOT_DIR/yafp-cfg.zsh.example" > "$TEST_ROOT/yafp-cfg.zsh"
@@ -248,16 +250,20 @@ YAFP_COMMANDS_TOTAL=13 YAFP_COMMANDS_SUCCEEDED=11 YAFP_COMMANDS_FAILED=2
 out="$(NO_COLOR='' yafp-stats)"
 contains "$out" $'\033[92m Succeeded:' 'Framed succeeded color'
 contains "$out" $'\033[91m Failed:' 'Framed failed color'
-contains "$out" $'\033[97m∑ Total:' 'Framed total color'
+contains "$out" $'\033[97m Total:' 'Framed total color'
 plain
 contains "$out" ' Succeeded: 11 (085%)' 'Framed succeeded precision'
 contains "$out" ' Failed:     2 (015%)' 'Framed failed alignment'
-contains "$out" '∑ Total:     13 (100%)' 'Framed total'
+contains "$out" ' Total:     13 (100%)' 'Framed total'
 out="$(NO_COLOR='' yafp-help)"
 contains "$out" '┌' 'Help opening frame'
 contains "$out" '┘' 'Help closing frame'
 contains "$out" $'\033[93myafp-status' 'Help command color'
+contains "$out" $'\033[90m   ├──' 'Gray sibling connector'
+contains "$out" $'\033[90m   └──' 'Gray last connector'
 plain
+contains "$out" '   └──  yafp-codex' 'Only child'
+contains "$out" '   └──  yafp-demo' 'Final group'
 contains "$out" 'yafp-resources • Show the latest RAM, swap, CPU, and disk sample.' 'Help entries retained'
 contains "$out" 'yafp-git • List files behind the Git counters.' 'Git help entry'
 out="$(cd "$TEST_ROOT" && yafp-git)"

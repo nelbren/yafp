@@ -290,7 +290,8 @@ uses Braille cells for elapsed progress and spaces for the remaining area:
 
 Use `yafp-refresh` to set the countdown to zero and request an immediate
 background refresh. The compact ` yafp-refresh` frame reports whether the
-request was made or a refresh is unavailable. The prompt displays `` next
+worker was requested (green ``), a check is already running (cyan ``)
+or a refresh is unavailable (yellow ``). The prompt displays `` next
 to the last known state until the worker finishes.
 
 YAFP checks the configured Git remote, not general internet connectivity.
@@ -308,4 +309,6 @@ After a remote check fails, use `yafp-ack` to acknowledge the current alert. The
 `` remains intense red on a transparent background. A successful
 remote check resets the acknowledgement, so a later remote-check failure displays
 the expansion again. The compact ` yafp-ack` frame reports whether an alert
-was acknowledged or there was no alert to acknowledge.
+was acknowledged (green ``) or there was no alert to acknowledge (cyan ``).
+The local `yafp-git` report uses green for a clean tree, yellow when status
+is unavailable in this directory and red when Git is missing.

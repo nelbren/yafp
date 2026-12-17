@@ -5,7 +5,7 @@
 # Main engine of YAFP
 #
 
-YAFP_VERSION=0.6.1
+YAFP_VERSION=0.7.0
 
 # Customize in themes...
 
@@ -1777,6 +1777,7 @@ yafp_remote_check_start() {
     local stale_after
     local worker_pid
 
+    yafp_ctx_remote_request=unavailable
     if [ -d "$lock_dir" ]; then
         if [ ! -r "$lock_pid_file" ]; then
             yafp_remote_lock_cleanup "$lock_dir"
@@ -1802,6 +1803,7 @@ yafp_remote_check_start() {
            [ $((now - lock_mtime)) -ge "$stale_after" ]; then
             yafp_remote_lock_cleanup "$lock_dir"
         else
+            yafp_ctx_remote_request=pending
             return 0
         fi
     fi
@@ -1816,6 +1818,7 @@ yafp_remote_check_start() {
         "$repo_root" "$local_ref" "$upstream" "$remote_name" \
         "$cache_file" "$lock_dir" >/dev/null 2>&1 &
     worker_pid=$!
+    yafp_ctx_remote_request=requested
     if [ -d "$lock_dir" ]; then
         printf '%s\n' "$worker_pid" 2>/dev/null > "$lock_pid_file" || true
     fi
@@ -1905,7 +1908,7 @@ yafp-reload() {
     [ "$reload_status" -eq 0 ] || return "$reload_status"
     [ "$reload_mode" != --quiet ] || return 0
     . "$YAFP_ROOT/scripts/unix/preview/lib/frame.bash" || return
-    yafp_preview_frame 'YAFP reloaded in the current shell.' '' fit-content ' yafp-reload'
+    yafp_preview_frame $'\033[92m YAFP reloaded in the current shell.\033[0m' '' fit-content ' yafp-reload'
 }
 
 
@@ -2308,16 +2311,17 @@ yafp-status() {
 
 
 yafp-refresh() {
-    local branch repo_root message='Remote refresh unavailable.'
+    local branch repo_root message=$'\033[93m Remote refresh unavailable.\033[0m'
 
     if command -v git >/dev/null 2>&1 &&
        repo_root="$(git rev-parse --show-toplevel 2>/dev/null)" &&
        branch="$(git symbolic-ref --short HEAD 2>/dev/null)"; then
+        local yafp_ctx_remote_request=unavailable
         yafp_remote_context "$repo_root" "$branch" 1
-        if [ "${yafp_ctx_git_remote_refreshing:-0}" = 1 ] ||
-           [ "${yafp_ctx_git_remote_state:-}" = checking ]; then
-            message='Background remote refresh requested.'
-        fi
+        case "$yafp_ctx_remote_request" in
+            pending) message=$'\033[96m Remote refresh already in progress.\033[0m' ;;
+            requested) message=$'\033[92m Background remote refresh requested.\033[0m' ;;
+        esac
     fi
 
     . "$YAFP_ROOT/scripts/unix/preview/lib/frame.bash" || return
@@ -2326,7 +2330,7 @@ yafp-refresh() {
 
 
 yafp-ack() {
-    local branch repo_root message='No remote error alert to acknowledge.'
+    local branch repo_root message=$'\033[96m No remote error alert to acknowledge.\033[0m'
 
     if command -v git >/dev/null 2>&1 &&
        repo_root="$(git rev-parse --show-toplevel 2>/dev/null)" &&
@@ -2334,7 +2338,7 @@ yafp-ack() {
         yafp_remote_context "$repo_root" "$branch"
         if [ "${yafp_ctx_git_remote_state:-}" = error ]; then
             YAFP_REMOTE_OFFLINE_ACKNOWLEDGED=1
-            message='Remote error alert acknowledged.'
+            message=$'\033[92m Remote error alert acknowledged.\033[0m'
         fi
     fi
 
@@ -2385,46 +2389,14 @@ yafp-git() {
 
 
 yafp-help() {
-    if [ "${1:-}" != plain ]; then
+    . "$YAFP_ROOT/scripts/unix/preview/lib/frame.bash" || return
+    if [ "${1:-}" = plain ]; then
+        yafp_help_catalog
+    else
         local report
-        . "$YAFP_ROOT/scripts/unix/preview/lib/frame.bash" || return
-        report="$(YAFP_DIAGNOSTIC_COLOR=1 yafp-help plain)"
+        report="$(yafp_help_catalog)" || return
         yafp_preview_frame "$report" '' fit-content ' yafp-help'
-        return
     fi
-    local description
-    local name
-
-    while IFS='|' read -r name description; do
-        yafp_status_start_color YELLOW
-        printf '%s' "$name"
-        yafp_status_reset_color
-        yafp_status_start_color white
-        printf '%s' ' • '
-        yafp_status_reset_color
-        yafp_status_start_color WHITE
-        printf '%s' "$description"
-        yafp_status_reset_color
-        printf '\n'
-    done <<'EOF'
-yafp-status|Show remote status and refresh timer.
-yafp-git|List files behind the Git counters.
-yafp-refresh|Request an immediate remote refresh.
-yafp-ack|Acknowledge the current remote error alert.
-yafp-reload|Reload YAFP in the current shell.
-yafp-stats|Show command execution statistics.
-yafp-msgs|Show all prompt banners in severity order.
-yafp-help|Show available YAFP commands.
-yafp-codex|Show cached Codex quota and authentication status.
-yafp-resources|Show the latest RAM, swap, CPU, and disk sample.
-yafp-screen|Show Codex quota, resources and local Git status.
-yafp-screen-codex|Show only the live Codex quota screen.
-yafp-screen-git|Show commits and local Git changes.
-yafp-screen-resources|Show only the live machine resources screen.
-yafp-screen-themes|List available screen background themes.
-yafp-resources-fix|Show process termination commands.
-yafp-demo-resources|Simulate resource load and colors.
-EOF
 }
 
 
@@ -2451,13 +2423,13 @@ yafp-stats() {
     if [ -n "${NO_COLOR:-}" ]; then
         reset='' succeeded_color='' failed_color='' separator_color='' total_color=''
     fi
-    printf -v report '%s %-10s %*d (%03d%%)%s\n%s %-10s %*d (%03d%%)%s\n%s%s%s\n%s∑ %-10s %*d (100%%)%s' \
+    printf -v report '%s %-10s %*d (%03d%%)%s\n%s %-10s %*d (%03d%%)%s\n%s%s%s\n%s %-10s %*d (100%%)%s' \
         "$succeeded_color" 'Succeeded:' "$count_width" "$YAFP_COMMANDS_SUCCEEDED" "$succeeded_percent" "$reset" \
         "$failed_color" 'Failed:' "$count_width" "$YAFP_COMMANDS_FAILED" "$failed_percent" "$reset" \
         "$separator_color" "$separator" "$reset" \
         "$total_color" 'Total:' "$count_width" "$YAFP_COMMANDS_TOTAL" "$reset"
     . "$YAFP_ROOT/scripts/unix/preview/lib/frame.bash" || return
-    yafp_preview_frame "$report" '' fit-content '∑ yafp-stats'
+    yafp_preview_frame "$report" '' fit-content ' yafp-stats'
 }
 
 

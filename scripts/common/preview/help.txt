@@ -1,0 +1,28 @@
+38;5;208||Git and remotes|
+||yafp-status|Show remote status and refresh timer.
+||yafp-git|List files behind the Git counters.
+||yafp-refresh|Request an immediate remote refresh.
+||yafp-ack|Acknowledge the current remote error alert.
+96||Machine resources|
+||yafp-resources|Show the latest RAM, swap, CPU, and disk sample.
+||yafp-resources-fix|Show process termination commands.
+||yafp-demo-resources|Simulate resource load and colors.
+95||Swap on macOS|macOS
+||yafp-swap|macOS pressure and swap rates (--watch every 5s).
+||yafp-swap-top|macOS resident RAM ranking (-n N, default 10).
+||yafp-swap-clean|macOS assisted app quit (--dry-run to simulate).
+92|֍|Codex|
+||yafp-codex|Show cached Codex quota and authentication status.
+94||Screen and backgrounds|
+||yafp-screen|Show Codex quota, resources and local Git status.
+|֍|yafp-screen-codex|Show only the live Codex quota screen.
+||yafp-screen-git|Show commits and local Git changes.
+||yafp-screen-resources|Show the live resource screen.
+||yafp-screen-themes|List available screen background themes.
+93||Configuration|
+||yafp-reload|Reload YAFP in the current shell.
+97||Help and diagnostics|
+||yafp-help|Show available YAFP commands.
+||yafp-msgs|Show all prompt banners in severity order.
+||yafp-stats|Show command execution statistics.
+||yafp-demo|Preview the prompt and remote status.

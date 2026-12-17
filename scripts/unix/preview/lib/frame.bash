@@ -49,12 +49,17 @@ yafp_preview_frame() {
 
     [[ "$columns" =~ ^[0-9]+$ ]] && [ "$columns" -gt 0 ] || columns=80
     if [ "$columns" -lt 7 ]; then
+        if [ -n "${NO_COLOR:-}" ] && [[ "$text" == *$'\033'* ]]; then
+            local yafp_plain_text
+            yafp_strip_terminal_styles "$text"
+            text=$yafp_plain_text
+        fi
         [ -z "$title" ] || printf '%s\n' "$title"
         printf '%s\n' "$text"
         return
     fi
     width=$((columns - 5))
-    [ -z "${NO_COLOR:-}" ] || border_style=''
+    if [ -n "${NO_COLOR:-}" ]; then border_style=''; reset=''; fi
     while [[ "$text" == *$'\n' ]]; do text=${text%$'\n'}; done
     if [ -n "$title" ]; then
         title_length=${#title}
@@ -85,6 +90,7 @@ yafp_preview_frame() {
                 params=${text:$((index+1)):$((end-index-1))}
                 index=$((end + 1))
                 if [ "$final" = m ]; then
+                    [ -z "${NO_COLOR:-}" ] || continue
                     case "$params" in ''|0|0\;*) style="$sequence" ;; *) style+="$sequence" ;; esac
                     continue
                 fi
@@ -209,4 +215,40 @@ yafp_preview_frame() {
         fi
     done
     printf '%s└%s┘%s\n' "$border_style" "$horizontal" "$reset"
+}
+
+# Catalog fields are data, never shell expressions.
+yafp_help_catalog() {
+    if [ -n "${ZSH_VERSION:-}" ]; then emulate -L zsh -o KSH_ARRAYS; fi
+    local code icon name description tone='' skip=0 pending=''
+    local middle='   ├── ' last='   └── '
+    if [ -z "${NO_COLOR:-}" ]; then
+        middle=$'\033[90m   ├──\033[0m '
+        last=$'\033[90m   └──\033[0m '
+    fi
+    # Delay one child so the next heading (or EOF) closes the current tree.
+    while IFS='|' read -r code icon name description; do
+        description=${description%$'\r'}
+        if [ -n "$code" ]; then
+            if [ -n "$pending" ]; then printf '%s%s\n' "$last" "$pending"; pending=''; fi
+            tone=$code
+            skip=0
+            if [ "$description" = macOS ] && [[ "$OSTYPE" != darwin* ]]; then skip=1; continue; fi
+            if [ -n "${NO_COLOR:-}" ]; then
+                printf '%s  %s\n' "$icon" "$name"
+            else
+                printf '\033[1;%sm%s  %s\033[0m\n' "$tone" "$icon" "$name"
+            fi
+            continue
+        fi
+        [ "$skip" = 0 ] || continue
+        if [ -n "$pending" ]; then printf '%s%s\n' "$middle" "$pending"; fi
+        if [ -n "${NO_COLOR:-}" ]; then
+            pending="$icon $name • $description"
+        else
+            printf -v pending '\033[%sm%s\033[0m \033[93m%s\033[0m\033[37m • \033[97m%s\033[0m' \
+                "$tone" "$icon" "$name" "$description"
+        fi
+    done < "$YAFP_ROOT/scripts/common/preview/help.txt"
+    if [ -n "$pending" ]; then printf '%s%s\n' "$last" "$pending"; fi
 }

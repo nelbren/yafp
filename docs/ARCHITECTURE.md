@@ -427,7 +427,14 @@ the last token; no space precedes ``. Disabled monitoring emits no empty
 frame. Host resources participate in the existing prompt-prefix
 measurement, preserving staged and remote banner alignment when Git follows
 the host. RAM, CPU, and disk become yellow above 85% and red
-above 95%; swap uses thresholds above 10% and 30%. Comparison uses the integer
+above 95%. Outside macOS, swap uses thresholds above 10% and 30%.
+On macOS the existing worker calls `swap.py`, caching the last counters
+and publishing an optional ninth sample field (`mac90`, `mac91`, `mac92`
+or `mac93`). The shared context validates that field and applies its color
+after calculating occupancy. Legacy eight-field samples remain valid.
+See [swap diagnostics](MONITORING.md#macos-swap-diagnostics) for the
+pressure policy and foreground-only `swap_cli.py` and `apps.js` flow.
+Comparison uses the integer
 percentage before conversion to Braille, with red taking precedence.
 Missing values use a red ``. Shared fixtures check color boundaries,
 Braille transitions, and all four combinations across shells and themes.
@@ -805,12 +812,12 @@ available. Tests compare framed text with previous characterizations and
 check colors, the direct console path, zero commands, reload, and EXIT chaining.
 
 `yafp-help` and `yafp-msgs` frame their static catalogs with the same renderer.
-Their internal `plain` mode on Unix and `-Plain` mode on PowerShell preserve
-the original formatters to characterize text, order, and styles. The public
-path captures that colored text once and applies the frame; it does not query
-Git, resources, or services. Tests compare entries with previous catalogs,
-validate help colors, and check banner backgrounds in light and dark modes,
-along with borders and wrapping in the shared renderer.
+The on-demand help reader uses `scripts/common/preview/help.txt` in all
+three shells. Each heading defines a color, icon, category and optional
+platform. Command lines inherit that color for the icon. The internal
+`plain` and `-Plain` modes omit the frame. Tests compare the visible
+catalog with `tests/help.txt` and verify colors, borders and wrapping.
+The public commands never query Git, resources or services for help.
 
 ## Theme contract
 

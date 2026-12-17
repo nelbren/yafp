@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+unset NO_COLOR
 # Exercise the shared context under Bash and native zsh without network access.
 if [ -n "${ZSH_VERSION:-}" ]; then emulate -LR zsh -o KSH_ARRAYS; fi
 set -eo pipefail

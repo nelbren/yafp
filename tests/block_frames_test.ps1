@@ -1,5 +1,6 @@
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
+$env:NO_COLOR = $null
 $env:YAFP_METRICS_DISABLED = '1'
 . (Join-Path $PSScriptRoot '../yafp-ps.ps1')
 $global:YAFP_CLOCK = 0; $global:YAFP_ERROR = 1
@@ -203,15 +204,17 @@ if (-not $statusOutput.Contains('┌') -or -not $statusOutput.Contains('┘') -o
 }
 $script:YafpCommandsTotal = 13; $script:YafpCommandsSucceeded = 11; $script:YafpCommandsFailed = 2
 $statsOutput = (@(Show-YafpStats 6>&1) | ForEach-Object { "$_" }) -join "`n"
-foreach ($text in @('┌', '┘', ' Succeeded: 11 (085%)', ' Failed:     2 (015%)', '∑ Total:     13 (100%)')) {
+foreach ($text in @('┌', '┘', ' Succeeded: 11 (085%)', ' Failed:     2 (015%)', ' Total:     13 (100%)')) {
     if (-not $statsOutput.Contains($text)) { throw "Framed stats field missing: $text" }
 }
-foreach ($text in @("$([char]27)[92m", "$([char]27)[91m", "$([char]27)[97m∑")) {
+foreach ($text in @("$([char]27)[92m", "$([char]27)[91m", "$([char]27)[97m")) {
     if (-not $statsOutput.Contains($text)) { throw 'Framed stats severity color changed' }
 }
 $consoleOutput = [Console]::Out
 $helpOutput = (@(Show-YafpHelp 6>&1) | ForEach-Object { "$_" }) -join "`n"
 if (-not $helpOutput.Contains('┌') -or -not $helpOutput.Contains('┘') -or
+    -not $helpOutput.Contains("$([char]27)[90m   ├──") -or
+    -not $helpOutput.Contains("$([char]27)[90m   └──") -or
     -not $helpOutput.Contains("$([char]27)[93myafp-status") -or
     -not $helpOutput.Contains('Show the latest RAM, swap, CPU, and disk sample.')) {
     throw 'Framed help lost its entries or command colors'
@@ -239,14 +242,14 @@ try {
 }
 finally { [Console]::SetOut($consoleOutput) }
 $direct = $capturedConsole.ToString()
-if (-not $direct.Contains('┌') -or -not $direct.Contains('┘') -or -not $direct.Contains('∑ Total:     13 (100%)')) {
+if (-not $direct.Contains('┌') -or -not $direct.Contains('┘') -or -not $direct.Contains(' Total:     13 (100%)')) {
     throw 'Exit statistics must use the same frame through the direct console writer'
 }
 foreach ($report in @(
     @{ Title = ' yafp-help'; Output = $helpOutput }
     @{ Title = ' yafp-msgs'; Output = $messageOutput }
-    @{ Title = '∑ yafp-stats'; Output = $statsOutput }
-    @{ Title = '∑ yafp-stats'; Output = $direct }
+    @{ Title = ' yafp-stats'; Output = $statsOutput }
+    @{ Title = ' yafp-stats'; Output = $direct }
 )) {
     $plain = $report.Output -replace '\x1b\[[0-?]*[ -/]*[@-~]', ''
     $title = [regex]::Escape($report.Title)
@@ -299,7 +302,7 @@ try {
             throw 'Explicit backgrounds and separate uncolored newlines must remain intact'
         }
         $statsOutput = (@(Show-YafpStats 6>&1) | ForEach-Object { "$_" }) -join "`n"
-        foreach ($token in @("$([char]27)[92m", "$([char]27)[91m", "$([char]27)[97m∑")) {
+        foreach ($token in @("$([char]27)[92m", "$([char]27)[91m", "$([char]27)[97m")) {
             if (-not $statsOutput.Contains($token)) { throw "Stats inherited host background: $hostBackground" }
         }
     }

@@ -8,7 +8,7 @@ yafp-screen() {
     if [ -z "${ZSH_VERSION:-}" ] && [ "${BASH_VERSINFO[0]}" -lt 4 ]; then legacy_bash=1; fi
     case "$#:$view" in 1:themes)
         local themes
-        themes=$(python3 "$YAFP_ROOT/scripts/unix/screen/render.py" --list-themes) || return
+        themes=$(python3 "$YAFP_ROOT/scripts/unix/screen/render.py" --theme-table "--background=${YAFP_SCREEN_BACKGROUND:-off}") || return
         . "$YAFP_ROOT/scripts/unix/preview/lib/frame.bash" || return
         yafp_preview_frame "$themes" '' fit-content ' yafp-screen-themes'
         return

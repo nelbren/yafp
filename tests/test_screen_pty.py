@@ -54,13 +54,16 @@ class ScreenPtyTests(unittest.TestCase):
             with self.subTest(shell=shell):
                 output = subprocess.check_output(
                     [shell, "-c", '. "$YAFP_ROOT/scripts/unix/screen/context.bash"; yafp-screen-themes'],
-                    env={**os.environ, "YAFP_ROOT": str(ROOT), "COLUMNS": "80"}, text=True,
+                    env={**os.environ, "YAFP_ROOT": str(ROOT), "COLUMNS": "80", "YAFP_SCREEN_BACKGROUND": "tron", "NO_COLOR": ""}, text=True,
                 )
                 rows = re.sub(r"\x1b\[[0-9;]*m", "", output).strip().splitlines()
                 self.assertTrue(rows[0].startswith("┌") and rows[-1].endswith("┘"))
                 self.assertIn(" yafp-screen-themes", rows[1])
                 self.assertEqual(len(set(map(len, rows))), 1)
-                self.assertEqual([row[1:-1].strip() for row in rows[3:-1]], catalog.splitlines())
+                self.assertEqual([row[1:-1].split()[-1] for row in rows[3:-1]], catalog.splitlines())
+                self.assertEqual(output.count(""), 1)
+                self.assertIn("    tron", "".join(rows))
+                self.assertIn("\033[96m  tron", output)
 
     @unittest.skipIf(pty is None, "pseudo-terminals are unavailable on this platform")
     def test_screen_switches_quota_format_when_the_cached_sample_changes(self):

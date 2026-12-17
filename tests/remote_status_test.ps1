@@ -1,5 +1,6 @@
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
+$env:NO_COLOR = $null
 
 $rootDir = Split-Path -Parent $PSScriptRoot
 $testRoot = Join-Path ([IO.Path]::GetTempPath()) `
@@ -40,9 +41,15 @@ try {
 
     . (Join-Path $rootDir 'yafp-ps.ps1')
 
+    if (-not $IsWindows) {
+        # Isolate the Windows identity API when checking presentation on Unix.
+        $env:COMPUTERNAME = "test-host"
+        $env:USERNAME = "test-user"
+        function Test-YafpAdministrator { return $false }
+    }
     $localRef = 'refs/heads/main'
     $upstream = 'origin/main'
-    $cacheFile = Join-Path $local '.git/yafp-remote-status'
+    $cacheFile = Join-Path (git -C $local rev-parse --absolute-git-dir) 'yafp-remote-status'
     $global:YAFP_REMOTE_CHECK_INTERVAL = 300
     $global:YAFP_REMOTE_COUNTDOWN_STYLE = 'numeric'
     $global:YAFP_STATUS_PROGRESS_STYLE = 'blocks'
@@ -214,7 +221,7 @@ try {
         )
         if ($ForceRefresh) {
             $script:manualRefreshRequested = $true
-            return [pscustomobject]@{ State = 'checking'; Refreshing = $false }
+            return [pscustomobject]@{ State = 'checking'; Refreshing = $false; RequestState = $script:requestResult }
         }
         return [pscustomobject]@{ State = 'error' }
     }
@@ -222,14 +229,19 @@ try {
     $ackOutput = Confirm-YafpRemoteAlert 6>&1 | Out-String
     Assert-Equal $true $script:YafpRemoteOfflineAcknowledged `
         'yafp-ack acknowledges the current remote error alert'
-    if ($ackOutput -notmatch '(?s)┌─+┐\s*│ + yafp-ack +│\s*├─+┤\s*│ Remote error alert acknowledged\. │\s*└─+┘') {
+    if (($ackOutput -replace '\x1b\[[0-9;]*m', '') -notmatch '(?s)┌─+┐\s*│ + yafp-ack +│\s*├─+┤\s*│  Remote error alert acknowledged\. │\s*└─+┘') {
         throw 'Missing compact yafp-ack confirmation'
     }
+    $script:requestResult = 'requested'
     $script:manualRefreshRequested = $false
     $refreshOutput = Invoke-YafpRefresh 6>&1 | Out-String
     if (-not $script:manualRefreshRequested -or
-        $refreshOutput -notmatch '(?s)┌─+┐\s*│ + yafp-refresh +│\s*├─+┤\s*│ Background remote refresh requested\. │\s*└─+┘') {
+        ($refreshOutput -replace '\x1b\[[0-9;]*m', '') -notmatch '(?s)┌─+┐\s*│ + yafp-refresh +│\s*├─+┤\s*│  Background remote refresh requested\. │\s*└─+┘') {
         throw 'Missing compact yafp-refresh confirmation'
+    }
+    $script:requestResult = 'pending'
+    if ((Invoke-YafpRefresh 6>&1 | Out-String) -notmatch ' Remote refresh already in progress') {
+        throw 'Pending refresh was not distinguished'
     }
     Push-Location $testRoot
     try {
@@ -281,68 +293,18 @@ try {
         Assert-Equal 'resources' (yafp-screen-resources) 'Resources screen shortcut'
     }
     yafp-help 6>$null
-    $expectedHelpWrites = @(
-        [pscustomobject]@{ Text = 'yafp-status'; Color = 'Yellow'; NoNewline = $true }
-        [pscustomobject]@{ Text = ' • '; Color = 'Gray'; NoNewline = $true }
-        [pscustomobject]@{ Text = 'Show remote status and refresh timer.'; Color = 'White'; NoNewline = $false }
-        [pscustomobject]@{ Text = 'yafp-git'; Color = 'Yellow'; NoNewline = $true }
-        [pscustomobject]@{ Text = ' • '; Color = 'Gray'; NoNewline = $true }
-        [pscustomobject]@{ Text = 'List files behind the Git counters.'; Color = 'White'; NoNewline = $false }
-        [pscustomobject]@{ Text = 'yafp-refresh'; Color = 'Yellow'; NoNewline = $true }
-        [pscustomobject]@{ Text = ' • '; Color = 'Gray'; NoNewline = $true }
-        [pscustomobject]@{ Text = 'Request an immediate remote refresh.'; Color = 'White'; NoNewline = $false }
-        [pscustomobject]@{ Text = 'yafp-ack'; Color = 'Yellow'; NoNewline = $true }
-        [pscustomobject]@{ Text = ' • '; Color = 'Gray'; NoNewline = $true }
-        [pscustomobject]@{ Text = 'Acknowledge the current remote error alert.'; Color = 'White'; NoNewline = $false }
-        [pscustomobject]@{ Text = 'yafp-reload'; Color = 'Yellow'; NoNewline = $true }
-        [pscustomobject]@{ Text = ' • '; Color = 'Gray'; NoNewline = $true }
-        [pscustomobject]@{ Text = 'Reload YAFP in the current shell.'; Color = 'White'; NoNewline = $false }
-        [pscustomobject]@{ Text = 'yafp-stats'; Color = 'Yellow'; NoNewline = $true }
-        [pscustomobject]@{ Text = ' • '; Color = 'Gray'; NoNewline = $true }
-        [pscustomobject]@{ Text = 'Show command execution statistics.'; Color = 'White'; NoNewline = $false }
-        [pscustomobject]@{ Text = 'yafp-msgs'; Color = 'Yellow'; NoNewline = $true }
-        [pscustomobject]@{ Text = ' • '; Color = 'Gray'; NoNewline = $true }
-        [pscustomobject]@{ Text = 'Show all prompt banners in severity order.'; Color = 'White'; NoNewline = $false }
-        [pscustomobject]@{ Text = 'yafp-help'; Color = 'Yellow'; NoNewline = $true }
-        [pscustomobject]@{ Text = ' • '; Color = 'Gray'; NoNewline = $true }
-        [pscustomobject]@{ Text = 'Show available YAFP commands.'; Color = 'White'; NoNewline = $false }
-        [pscustomobject]@{ Text = 'yafp-codex'; Color = 'Yellow'; NoNewline = $true }
-        [pscustomobject]@{ Text = ' • '; Color = 'Gray'; NoNewline = $true }
-        [pscustomobject]@{ Text = 'Show cached Codex quota and authentication state.'; Color = 'White'; NoNewline = $false }
-        [pscustomobject]@{ Text = 'yafp-resources'; Color = 'Yellow'; NoNewline = $true }
-        [pscustomobject]@{ Text = ' • '; Color = 'Gray'; NoNewline = $true }
-        [pscustomobject]@{ Text = 'Show the latest RAM, swap, CPU, and disk sample.'; Color = 'White'; NoNewline = $false }
-        [pscustomobject]@{ Text = 'yafp-screen'; Color = 'Yellow'; NoNewline = $true }
-        [pscustomobject]@{ Text = ' • '; Color = 'Gray'; NoNewline = $true }
-        [pscustomobject]@{ Text = 'Show Codex quota, resources and local Git status.'; Color = 'White'; NoNewline = $false }
-        [pscustomobject]@{ Text = 'yafp-screen-codex'; Color = 'Yellow'; NoNewline = $true }
-        [pscustomobject]@{ Text = ' • '; Color = 'Gray'; NoNewline = $true }
-        [pscustomobject]@{ Text = 'Show only the live Codex quota screen.'; Color = 'White'; NoNewline = $false }
-        [pscustomobject]@{ Text = 'yafp-screen-git'; Color = 'Yellow'; NoNewline = $true }
-        [pscustomobject]@{ Text = ' • '; Color = 'Gray'; NoNewline = $true }
-        [pscustomobject]@{ Text = 'Show commits and local Git changes.'; Color = 'White'; NoNewline = $false }
-        [pscustomobject]@{ Text = 'yafp-screen-resources'; Color = 'Yellow'; NoNewline = $true }
-        [pscustomobject]@{ Text = ' • '; Color = 'Gray'; NoNewline = $true }
-        [pscustomobject]@{ Text = 'Show only the live machine resources screen.'; Color = 'White'; NoNewline = $false }
-        [pscustomobject]@{ Text = 'yafp-screen-themes'; Color = 'Yellow'; NoNewline = $true }
-        [pscustomobject]@{ Text = ' • '; Color = 'Gray'; NoNewline = $true }
-        [pscustomobject]@{ Text = 'List available screen background themes.'; Color = 'White'; NoNewline = $false }
-        [pscustomobject]@{ Text = 'yafp-resources-fix'; Color = 'Yellow'; NoNewline = $true }
-        [pscustomobject]@{ Text = ' • '; Color = 'Gray'; NoNewline = $true }
-        [pscustomobject]@{ Text = 'Show process termination commands.'; Color = 'White'; NoNewline = $false }
-        [pscustomobject]@{ Text = 'yafp-demo-resources'; Color = 'Yellow'; NoNewline = $true }
-        [pscustomobject]@{ Text = ' • '; Color = 'Gray'; NoNewline = $true }
-        [pscustomobject]@{ Text = 'Simulate resource load and colors.'; Color = 'White'; NoNewline = $false }
-    )
-    Assert-Equal $expectedHelpWrites.Count $script:helpWrites.Count `
-        'yafp-help colored write count'
-    for ($index = 0; $index -lt $expectedHelpWrites.Count; $index++) {
-        Assert-Equal $expectedHelpWrites[$index].Text `
-            $script:helpWrites[$index].Text "yafp-help text $index"
-        Assert-Equal $expectedHelpWrites[$index].Color `
-            $script:helpWrites[$index].Color "yafp-help color $index"
-        Assert-Equal $expectedHelpWrites[$index].NoNewline `
-            $script:helpWrites[$index].NoNewline "yafp-help newline $index"
+    $helpText = ($script:helpWrites | ForEach-Object {
+        $_.Text
+        if (-not $_.NoNewline) { "`n" }
+    }) -join ''
+    $helpText = $helpText -replace '\x1b\[[0-9;]*m', ''
+    $expectedHelp = Get-Content (Join-Path $PSScriptRoot 'help.txt') | Where-Object { $_ -notmatch '^(  Swap on macOS|   [├└]── . yafp-swap)' }
+    Assert-Equal ($expectedHelp -join "`n") $helpText.TrimEnd() 'PowerShell help categories and icons'
+    foreach ($item in $script:helpWrites) {
+        if ($item.Text -like 'yafp-*') {
+            Assert-Equal Yellow $item.Color 'Command color'
+            Assert-Equal $true $item.NoNewline 'Command separator'
+        }
     }
     Assert-Equal Show-YafpMessages (Get-Alias yafp-msgs).Definition `
         'yafp-msgs command'
@@ -414,7 +376,7 @@ try {
         [pscustomobject]@{ Text = ' Succeeded: 1 (050%)'; Color = 'Green' }
         [pscustomobject]@{ Text = ' Failed:    1 (050%)'; Color = 'Red' }
         [pscustomobject]@{ Text = ('━' * 21); Color = 'Gray' }
-        [pscustomobject]@{ Text = '∑ Total:     2 (100%)'; Color = 'White' }
+        [pscustomobject]@{ Text = ' Total:     2 (100%)'; Color = 'White' }
     )
     Assert-Equal $expectedStatsWrites.Count $script:statsWrites.Count `
         'yafp-stats colored write count'
@@ -433,7 +395,7 @@ try {
         'empty succeeded percentage'
     Assert-Equal ' Failed:    0 (000%)' $script:statsWrites[1].Text `
         'empty failed percentage'
-    Assert-Equal '∑ Total:     0 (100%)' $script:statsWrites[3].Text `
+    Assert-Equal ' Total:     0 (100%)' $script:statsWrites[3].Text `
         'empty total percentage'
     $script:YafpCommandsTotal = 13
     $script:YafpCommandsSucceeded = 11
@@ -446,7 +408,7 @@ try {
         'aligned failed count'
     Assert-Equal ('━' * 22) $script:statsWrites[2].Text `
         'expanded statistics separator'
-    Assert-Equal '∑ Total:     13 (100%)' $script:statsWrites[3].Text `
+    Assert-Equal ' Total:     13 (100%)' $script:statsWrites[3].Text `
         'aligned total count'
     Set-Item -LiteralPath Function:Write-YafpText `
         -Value $originalWriteYafpText
@@ -585,6 +547,8 @@ try {
         'active remote worker remains visible across renders'
     Assert-Equal 0 $refreshingRemote.RefreshIn `
         'active remote worker hides the cached countdown'
+    $pending = Get-YafpRemoteContext -RepoRoot $local -Branch main -ForceRefresh
+    Assert-Equal pending $pending.RequestState 'Refresh detects an existing lock'
     Remove-Item -LiteralPath $lockDir -Force
 
     & git -C $local update-ref refs/remotes/origin/main HEAD
@@ -655,7 +619,7 @@ try {
     $script:YafpCommandsSucceeded = 5
     $script:YafpCommandsFailed = 2
     $reloadOutput = Invoke-YafpReload 6>&1 | Out-String
-    if ($reloadOutput -notmatch '(?s)┌─+┐\s*│ + yafp-reload +│\s*├─+┤\s*│ YAFP reloaded in the current shell\. │\s*└─+┘') {
+    if (($reloadOutput -replace '\x1b\[[0-9;]*m', '') -notmatch '(?s)┌─+┐\s*│ + yafp-reload +│\s*├─+┤\s*│  YAFP reloaded in the current shell\. │\s*└─+┘') {
         throw 'Missing compact yafp-reload confirmation'
     }
     Assert-Equal Invoke-YafpReload (Get-Alias yafp-reload).Definition `
@@ -986,7 +950,7 @@ try {
     & git -C $local add local.txt
     & git -C $local commit --quiet -m local-change
 
-    Start-YafpRemoteCheck -RepoRoot $local -LocalRef $localRef `
+    $null = Start-YafpRemoteCheck -RepoRoot $local -LocalRef $localRef `
         -Upstream $upstream -RemoteName origin -CacheFile $cacheFile
     $job = $script:YafpRemoteJobs[$cacheFile]
     $null = Wait-Job -Job $job -Timeout 30

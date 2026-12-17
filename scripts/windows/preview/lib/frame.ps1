@@ -62,6 +62,7 @@ function Write-YafpPreviewFrame {
         catch { $Columns = 80 }
     }
     if ($Columns -le 0) { $Columns = 80 }
+    if ($env:NO_COLOR) { $Text = $Text -replace '\x1b\[[0-9;]*m', '' }
     if ($Columns -lt 7) {
         if ($Title) { & $emit $Title ([bool]$DirectConsole) }
         & $emit $Text ([bool]$DirectConsole)
@@ -72,7 +73,7 @@ function Write-YafpPreviewFrame {
     $cells = @{}; $styles = @{}
     $row = 0; $column = 0; $maxRow = 0; $savedRow = 0; $savedColumn = 0
     $lastCell = -1; $style = ''; $index = 0
-    $reset = "$([char]27)[0m"
+    $reset = if ($env:NO_COLOR) { '' } else { "$([char]27)[0m" }
     $borderStyle = if ($env:NO_COLOR) { '' } else { "$([char]27)[90m" }
     $titleLength = -1; $titleRows = 0; $titleStyle = ''
     if ($Title) {

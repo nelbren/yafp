@@ -223,7 +223,7 @@ $env:YAFP_UPDATE_CHECK = '0'
 
 Use `yafp-reload` to reload the active Bash, zsh, or PowerShell prompt after
 changing its implementation or personal configuration. A successful manual
-reload displays a compact ` yafp-reload` confirmation. YAFP also records the
+reload shows a green `` in the ` yafp-reload` frame. YAFP also records the
 commit from which it was loaded. After a successful `git pull`, it checks
 `HEAD` in the YAFP repository and reloads automatically when that hash changes.
 Pulling another repository leaves that hash unchanged. Disable only the

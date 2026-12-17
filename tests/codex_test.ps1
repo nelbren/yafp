@@ -1,5 +1,6 @@
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
+$env:NO_COLOR = $null
 $env:YAFP_METRICS_DISABLED = '1'
 $env:COMPUTERNAME = 'quota-host'
 $env:USERNAME = 'quota-user'

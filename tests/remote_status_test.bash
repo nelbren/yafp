@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+unset NO_COLOR
 set -euo pipefail
 
 ROOT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." >/dev/null && pwd)"
@@ -33,7 +34,7 @@ framed_output() {
     case "$title" in
         yafp-help) title=' yafp-help' ;;
         yafp-msgs) title=' yafp-msgs' ;;
-        yafp-stats|yafp_exit_trap) title='∑ yafp-stats' ;;
+        yafp-stats|yafp_exit_trap) title=' yafp-stats' ;;
     esac
     case "$yafp_plain_text" in *│*" $title "*│*├*┤*) ;; *) fail "Missing title: $title" ;; esac
     yafp_plain_text=${yafp_plain_text#*┤}
@@ -86,6 +87,7 @@ cp "$ROOT_DIR/yafp-ps1.bash" "$YAFP_RUNTIME/yafp-ps1.bash"
 cp "$ROOT_DIR/yafp-cfg.bash.example" "$YAFP_RUNTIME/yafp-cfg.bash"
 cp -R "$ROOT_DIR/themes" "$YAFP_RUNTIME/themes"
 mkdir -p "$YAFP_RUNTIME/scripts/unix/preview"
+cp -R "$ROOT_DIR/scripts/common" "$YAFP_RUNTIME/scripts/"
 cp -R "$ROOT_DIR/scripts/unix/preview/lib" "$YAFP_RUNTIME/scripts/unix/preview/lib"
 
 # shellcheck source=../yafp-ps1.bash
@@ -314,24 +316,10 @@ declare -F yafp-demo >/dev/null || fail 'yafp-demo command is unavailable'
 declare -F yafp-help >/dev/null || fail 'yafp-help command is unavailable'
 declare -F yafp-stats >/dev/null || fail 'yafp-stats command is unavailable'
 declare -F yafp-msgs >/dev/null || fail 'yafp-msgs command is unavailable'
-expected_help="$(printf '%s\n' \
-    'yafp-status • Show remote status and refresh timer.' \
-    'yafp-git • List files behind the Git counters.' \
-    'yafp-refresh • Request an immediate remote refresh.' \
-    'yafp-ack • Acknowledge the current remote error alert.' \
-    'yafp-reload • Reload YAFP in the current shell.' \
-    'yafp-stats • Show command execution statistics.' \
-    'yafp-msgs • Show all prompt banners in severity order.' \
-    'yafp-help • Show available YAFP commands.' \
-    'yafp-codex • Show cached Codex quota and authentication status.' \
-    'yafp-resources • Show the latest RAM, swap, CPU, and disk sample.' \
-    'yafp-screen • Show Codex quota, resources and local Git status.' \
-    'yafp-screen-codex • Show only the live Codex quota screen.' \
-    'yafp-screen-git • Show commits and local Git changes.' \
-    'yafp-screen-resources • Show only the live machine resources screen.' \
-    'yafp-screen-themes • List available screen background themes.' \
-    'yafp-resources-fix • Show process termination commands.' \
-    'yafp-demo-resources • Simulate resource load and colors.')"
+expected_help=$(< "$ROOT_DIR/tests/help.txt")
+if [[ "$OSTYPE" != darwin* ]]; then
+    expected_help=$(grep -Ev '^(  Swap on macOS|   .* yafp-swap)' "$ROOT_DIR/tests/help.txt")
+fi
 assert_eq "$expected_help" "$(framed_output yafp-help)" 'yafp-help output'
 
 expected_messages=''
@@ -361,7 +349,7 @@ assert_eq 1 "$YAFP_REMOTE_OFFLINE_ACKNOWLEDGED" \
     'yafp-ack acknowledges the current remote error alert'
 yafp_strip_terminal_styles "$(< "$TEST_ROOT/yafp-ack-output")"
 case "$yafp_plain_text" in
-    ┌*│*'  yafp-ack '*│*├*┤*'│ Remote error alert acknowledged. │'*┘) ;;
+    ┌*│*'  yafp-ack '*│*├*┤*'│  Remote error alert acknowledged. │'*┘) ;;
     *) fail 'Missing compact yafp-ack confirmation' ;;
 esac
 eval "$original_remote_context"
@@ -392,7 +380,7 @@ expected_stats="$(printf '%s\n' \
     ' Succeeded: 1 (050%)' \
     ' Failed:    1 (050%)' \
     "$stats_separator_one_digit" \
-    '∑ Total:     2 (100%)')"
+    ' Total:     2 (100%)')"
 assert_eq "$expected_stats" "$(framed_output yafp-stats)" 'yafp-stats output'
 YAFP_COMMANDS_TOTAL=0
 YAFP_COMMANDS_SUCCEEDED=0
@@ -401,7 +389,7 @@ expected_empty_stats="$(printf '%s\n' \
     ' Succeeded: 0 (000%)' \
     ' Failed:    0 (000%)' \
     "$stats_separator_one_digit" \
-    '∑ Total:     0 (100%)')"
+    ' Total:     0 (100%)')"
 assert_eq "$expected_empty_stats" "$(framed_output yafp-stats)" 'empty yafp-stats output'
 YAFP_COMMANDS_TOTAL=13
 YAFP_COMMANDS_SUCCEEDED=11
@@ -412,7 +400,7 @@ expected_aligned_stats="$(printf '%s\n' \
     ' Succeeded: 11 (085%)' \
     ' Failed:     2 (015%)' \
     "$stats_separator_two_digits" \
-    '∑ Total:     13 (100%)')"
+    ' Total:     13 (100%)')"
 assert_eq "$expected_aligned_stats" "$(framed_output yafp-stats)" \
     'aligned yafp-stats output'
 YAFP_COMMANDS_TOTAL=2
@@ -433,7 +421,7 @@ yafp-reload > "$TEST_ROOT/yafp-reload-output"
 set -u
 yafp_strip_terminal_styles "$(< "$TEST_ROOT/yafp-reload-output")"
 case "$yafp_plain_text" in
-    ┌*│*'  yafp-reload '*│*├*┤*'│ YAFP reloaded in the current shell. │'*┘) ;;
+    ┌*│*'  yafp-reload '*│*├*┤*'│  YAFP reloaded in the current shell. │'*┘) ;;
     *) fail 'Missing compact yafp-reload confirmation' ;;
 esac
 assert_eq 2 "$YAFP_COMMANDS_TOTAL" 'total preserved after reload'
@@ -519,14 +507,17 @@ refresh_args="$TEST_ROOT/refresh-args"
 (
     # shellcheck disable=SC2317,SC2329
     yafp_remote_context() {
+        yafp_ctx_remote_request=${test_request:-requested}
         printf '%s|%s|%s' "$1" "$2" "$3" > "$refresh_args"
     }
     cd "$TEST_ROOT/local"
+    pending=$(test_request=pending yafp-refresh)
+    case "$pending" in *' Remote refresh already in progress.'*) ;; *) fail 'Pending refresh' ;; esac
     yafp_ctx_git_remote_state=checking yafp-refresh
 ) > "$TEST_ROOT/yafp-refresh-output"
 yafp_strip_terminal_styles "$(< "$TEST_ROOT/yafp-refresh-output")"
 case "$yafp_plain_text" in
-    ┌*│*'  yafp-refresh '*│*├*┤*'│ Background remote refresh requested. │'*┘) ;;
+    ┌*│*'  yafp-refresh '*│*├*┤*'│  Background remote refresh requested. │'*┘) ;;
     *) fail 'Missing compact yafp-refresh confirmation' ;;
 esac
 case "$(< "$refresh_args")" in
@@ -617,6 +608,12 @@ assert_eq 1 "$yafp_ctx_git_remote_refreshing" \
     'active remote worker remains visible across renders'
 assert_eq 0 "$yafp_ctx_git_remote_refresh_in" \
     'active remote worker hides the cached countdown'
+pending=$(cd "$TEST_ROOT/local" && NO_COLOR=1 yafp-refresh)
+case "$pending" in
+    *$'\033'*) fail 'NO_COLOR leaked ANSI in pending refresh' ;;
+    *' Remote refresh already in progress.'*) ;;
+    *) fail 'Missing pending result for live lock' ;;
+esac
 rm -f "${cache_file}.lock/pid"
 rmdir "${cache_file}.lock"
 
@@ -703,7 +700,7 @@ yafp_current_commit() {
 yafp-reload() {
     [ "${1:-}" = --quiet ] || fail 'Automatic reload requested a confirmation frame'
     yafp_reload_called=1
-    YAFP_LOADED_COMMIT=new-commit
+    YAFP_LOADED_COMMIT='new-commit'
 }
 yafp_maybe_auto_reload 'git pull --ff-only' 0 ||
     fail 'changed YAFP commit did not trigger automatic reload'

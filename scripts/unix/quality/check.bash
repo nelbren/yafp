@@ -96,6 +96,7 @@ require_command git
 
 python3 tests/test_startup_metrics.py
 python3 tests/test_codex_collector.py
+python3 -B tests/test_swap.py
 python3 tests/test_screen_renderer.py
 python3 tests/test_screen_pty.py
 

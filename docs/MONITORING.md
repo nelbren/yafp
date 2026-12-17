@@ -83,10 +83,15 @@ theme:
 | Resource       | Green | Yellow | Red  |
 | -------------- | ----- | ------ | ---- |
 | RAM, CPU, disk | ≤85%  | >85%   | >95% |
-| Swap           | ≤10%  | >10%   | >30% |
+| Swap (non-Mac) | ≤10%  | >10%   | >30% |
+
+On macOS the SWAP token retains its occupancy percentage or Braille level.
+Its color follows [memory pressure and swap activity](#macos-swap-diagnostics).
+This applies to every theme, the host severity, resource screen and report.
+The synthetic demo still illustrates the percentage thresholds.
 
 Red takes precedence over yellow. Thresholds use the actual integer percentage
-even in Braille mode; unavailable values appear in red. The prompt omits
+even in Braille mode; unavailable values normally appear in red. The prompt omits
 sample age to keep the host block compact. `yafp-resources` still reports age:
 `17s` means seconds elapsed since sampling, rather than a countdown to the
 next update. The gray Font Awesome icon `` (`U+F021`, refresh) inside the
@@ -147,11 +152,13 @@ percentage, and each process's RAM usage scales from MiB up to TiB. The
 background worker gathers process data.
 All three systems measure the change in each process's CPU time over a window
 of about 200 ms. A process using multiple logical CPUs can exceed 100%.
-Tree branches are gray, names use the normal text color, and values match the
+Tree branches are gray, process names are bright white and values match the
 color of their CPU or SWAP row (gray if its percentage is unavailable).
 Use `yafp-resources-fix` to add a red `` skull and the termination command for
-each process. Unix shows `sudo kill -9` with the PID, and PowerShell shows an
-elevated `Stop-Process` command. Both reports only display information.
+each process. A cyan hashtag identifies the PID. The warning reminds you
+that forced exits can lose work. Unix shows `sudo kill -9` with the PID,
+and PowerShell shows an elevated `Stop-Process` command.
+Both reports only display information.
 A worker starts during prompt rendering when the interval expires; a later
 prompt reads its result. There is no persistent timer, and the line is not
 redrawn while you type. The sample age identifies older data when a probe is
@@ -174,7 +181,8 @@ yafp-demo-resources ALL
 ```
 
 The view uses one compact frame with the centered title ` yafp-demo-resources`.
-It shows three rows per resource with the system icon in white, yellow, and
+The resource glyph and label show the simulated load in green, yellow or
+red. The three rows per resource show the system icon in white, yellow and
 red. `ALL` groups all twelve rows in CPU, MEMORY, SWAP, and DISK order.
 A blank line separates the groups.
 The icon and resource block start in the same column on each row.
@@ -191,7 +199,7 @@ PowerShell 7 thread job. In Git Bash, metrics without a native probe appear
 as ``; disk usage still uses `df`. Disk reports capacity, without measuring
 I/O latency or saturation.
 
-All probes run in the background with isolated input and output. Rendering
+Prompt probes run in the background with isolated input and output. Rendering
 reads numeric data using shell builtins without running probes or querying
 the network. Unix publishes samples atomically in a private session temporary
 directory and removes it on normal exit. PowerShell keeps results in memory
@@ -202,9 +210,109 @@ investigate memory pressure, Activity Monitor also considers the swap rate,
 wired memory, and file cache:
 [Apple memory guide](https://support.apple.com/guide/activity-monitor/view-memory-usage-actmntr1004/mac).
 
-Prompt, diagnostic, and test messages are in English. Missing values use a
+The macOS swap commands use Spanish messages. Other reports use English.
+Missing values use a
 red `` in resource and Codex indicators. The `yafp-resources` and `yafp-codex`
 frames use a gray `` for unavailable data.
+
+## macOS swap diagnostics
+
+Use Bash or zsh with Python 3.8+ (standard library). These commands also
+work when prompt sampling is disabled. They read fresh local data on demand.
+
+```sh
+yafp-swap
+yafp-swap --watch
+yafp-swap-top
+yafp-swap-top -n 5
+yafp-swap-clean --dry-run
+yafp-swap-clean
+```
+
+### Read a sample
+
+Watch prints a frame every five seconds until Ctrl+C. Allow three samples
+to distinguish a quiet system from a single idle interval. Physical RAM
+comes from `hw.memsize` or the byte count in `memory_pressure -Q`. The
+free percentage from that command is **not** a pressure level. Compressed
+RAM counts pages occupied by the compressor, not pages stored in it.
+`sysctl -n vm.swapusage` supplies used, allocated and free swap separately.
+
+For each direction YAFP multiplies the change in `vm_stat` Swapins or
+Swapouts by its reported page size and divides by elapsed monotonic seconds
+and 1,048,576. Pageins and Pageouts include other paging and are ignored.
+The private session cache retains the latest worker and foreground readings
+separately. Foreground commands can use either. The worker uses only its
+own history. The first reading, a counter reset, a changed page size,
+intervals outside 0.5–120 seconds or clock disagreement of two seconds
+or more give `medición pendiente`. Unavailable metrics show `N/D`.
+Long refresh intervals may therefore require watch mode to measure rates.
+
+The diagnostic frames use Font Awesome glyphs from Nerd Fonts. Cyan marks
+physical RAM and total swap, magenta marks compressed RAM and used swap,
+and green marks free swap. These colors identify quantities. The heart
+shows the kernel pressure level. Download means swap into RAM and upload
+means swap out to disk. Zero rates are green, isolated traffic follows
+the direction color, and sustained traffic highlights active rates in
+yellow. A check, information symbol, hourglass or warning beside the
+summary explains the reading. Missing values are gray. Labels remain
+readable with `NO_COLOR=1` or redirected output.
+
+### Interpret the color
+
+YAFP reads `kern.memorystatus_vm_pressure_level` when exposed by macOS.
+Normal (1) starts green, warning (2) is yellow and critical (4) is red,
+even with little allocated swap. Unknown pressure is gray. This is a
+kernel signal and a YAFP heuristic, not a reproduction of Activity Monitor.
+Two consecutive valid intervals with swap traffic in either direction
+raise normal to yellow. A single burst cannot trigger it. After an alert,
+one additional valid normal reading stays yellow before returning to green.
+Two quiet intervals at normal pressure need no intervention even with
+several GiB occupied. Without Python the worker retains its basic probes
+and uses gray for swap. No new monitor runs between prompts.
+
+### Inspect and quit one application
+
+`yafp-resources` keeps up to three cached RAM consumers below SWAP,
+including during yellow and red alerts. For a fresh ranking use
+`yafp-swap-top` (ten by default, positive integer with `-n`). Both
+rank resident memory, not per-process swap. Shared pages may be counted
+more than once. The ranking reads executable names without arguments.
+
+Font Awesome headings identify the PID (hashtag), resident RAM (memory),
+RAM share (pie chart) and process (gears). PIDs and the information note
+appear in cyan, memory headings in magenta and process names in white.
+A yellow warning indicates an unavailable process list.
+
+The `% RAM` column divides resident bytes by physical RAM. Both memory
+columns use green below 3%, yellow from 3% to below 8%, and red from 8%.
+These visual thresholds describe individual memory use, not system pressure
+or a recommendation to quit. YAFP compares unrounded values. If physical
+RAM is unavailable the share shows `N/D` without color. Redirection and
+`NO_COLOR=1` keep the percentages and omit color.
+
+`yafp-swap-clean` shows a diagnosis and eligible applications. Redirection
+of input or output and `--dry-run` always simulate. In a terminal select
+one number, review its path, bundle ID and PID, save your changes and
+answer `s` to request Quit. Enter cancels. The application controls its
+save dialogs. Never rely on an application to recover unsaved work.
+
+The command uses AppKit via macOS JavaScript for Automation. It requires
+a regular GUI ancestor and lists only regular, launched apps owned by the
+current user in `/Applications` or `~/Applications`. System locations,
+services, ancestors and host copies are excluded. Remote shells, terminal
+multiplexers and restricted sessions may yield no verifiable candidates.
+Only same-user descendants inside the same bundle count toward its RAM.
+The selection table uses the same RAM colors as `yafp-swap-top`. Yellow
+marks choices and warnings, cyan identifies PIDs and simulation mode.
+In the comparison, cyan marks decreases, magenta increases and gray
+unchanged or missing amounts. Direction alone does not imply improvement.
+YAFP rechecks ownership, executable, PID, bundle, path and launch time
+before calling `NSRunningApplication.terminate()` on the verified instance.
+A successful request can still be cancelled. After about five seconds
+a pending dialog, cancellation and slow exit may be indistinguishable.
+YAFP never escalates. The before/after values reflect the whole system.
+Swap can remain allocated after an application exits.
 
 ## Background Codex quota
 

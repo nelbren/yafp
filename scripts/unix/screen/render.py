@@ -871,6 +871,23 @@ SCENES = {scene.__name__: scene for scene in
 BACKGROUNDS = ("matrix", *SCENES)
 
 
+def theme_table(setting):
+    styles = {
+        "matrix": ("", "92"), "star_wars": ("", "93"),
+        "star_trek": ("", "94"), "tron": ("", "96"),
+        "cyberpunk": ("", "95"), "terminator": ("", "91"),
+        "robocop": ("", "37"), "blade_runner": ("", "38;5;208"),
+        "random": ("", "38;5;141"), "off": ("", "90"),
+    }
+    selected = setting if setting in styles else "off"
+    for name in (*BACKGROUNDS, "random", "off"):
+        icon, tone = styles[name]
+        label = f"{icon}  {name}"
+        if not os.environ.get("NO_COLOR"):
+            label = f"\033[{tone}m{label}\033[0m"
+        yield ("  " if name == selected else "   ") + label
+
+
 def active_background(setting, seed, turn):
     if setting == "random":
         order = list(BACKGROUNDS)
@@ -939,6 +956,7 @@ def main():
     parser.add_argument("--columns", type=int)
     parser.add_argument("--lines", type=int)
     output = parser.add_mutually_exclusive_group()
+    output.add_argument("--theme-table", action="store_true")
     output.add_argument("--list-themes", action="store_true")
     output.add_argument("--plain", action="store_true")
     output.add_argument("--frame", action="store_true")
@@ -955,6 +973,9 @@ def main():
     parser.add_argument("--step", type=int, default=0)
     parser.add_argument("--sweep-state", default=":0")
     args = parser.parse_args()
+    if args.theme_table:
+        print(*theme_table(args.background), sep="\n")
+        return 0
     if args.list_themes:
         print(*BACKGROUNDS, "random", "off", sep="\n")
         return 0
