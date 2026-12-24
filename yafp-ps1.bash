@@ -5,7 +5,7 @@
 # Main engine of YAFP
 #
 
-YAFP_VERSION=0.7.0
+YAFP_VERSION=0.9.0
 
 # Customize in themes...
 
@@ -2075,6 +2075,7 @@ yafp_remote_context() {
                 if [ "${YAFP_REMOTE_CONNECTIVITY_STATE:-unknown}" != online ]; then
                     yafp_ctx_git_remote_connection_announcement=1
                     YAFP_CODEX_ATTEMPT=''
+                    YAFP_ANTIGRAVITY_ATTEMPT=''
                 fi
                 YAFP_REMOTE_CONNECTIVITY_STATE=online
             fi
@@ -2446,6 +2447,9 @@ yafp_exit_trap() {
     if declare -F yafp_codex_cleanup >/dev/null; then
         yafp_codex_cleanup
     fi
+    if declare -F yafp_antigravity_cleanup >/dev/null; then
+        yafp_antigravity_cleanup
+    fi
 
     if [ "${YAFP_STATS_ON_EXIT:-1}" = 1 ]; then
         yafp-stats
@@ -2802,6 +2806,9 @@ yafp_prompt_preview() {
     if declare -F yafp_codex_context >/dev/null; then
         yafp_codex_context
     fi
+    if declare -F yafp_antigravity_context >/dev/null; then
+        yafp_antigravity_context
+    fi
     yafp_venv_context
     yafp_err_context "$last_exit"
 
@@ -2850,6 +2857,9 @@ yafp_prompt_command() {
     yafp_git_context "$last_exit"
     if declare -F yafp_codex_context >/dev/null; then
         yafp_codex_context
+    fi
+    if declare -F yafp_antigravity_context >/dev/null; then
+        yafp_antigravity_context
     fi
     yafp_venv_context
     yafp_err_context "$last_exit"
@@ -2931,9 +2941,17 @@ if [ -r "$YAFP_ROOT/scripts/unix/resources/context.bash" ]; then
     # shellcheck source=scripts/unix/resources/context.bash
     . "$YAFP_ROOT/scripts/unix/resources/context.bash"
 fi
+if [ -r "$YAFP_ROOT/scripts/unix/ai/render.bash" ]; then
+    # shellcheck source=scripts/unix/ai/render.bash
+    . "$YAFP_ROOT/scripts/unix/ai/render.bash"
+fi
 if [ -r "$YAFP_ROOT/scripts/unix/codex/context.bash" ]; then
     # shellcheck source=scripts/unix/codex/context.bash
     . "$YAFP_ROOT/scripts/unix/codex/context.bash"
+fi
+if [ -r "$YAFP_ROOT/scripts/unix/antigravity/context.bash" ]; then
+    # shellcheck source=scripts/unix/antigravity/context.bash
+    . "$YAFP_ROOT/scripts/unix/antigravity/context.bash"
 fi
 if [ -r "$YAFP_ROOT/scripts/unix/screen/context.bash" ]; then
     # shellcheck source=scripts/unix/screen/context.bash

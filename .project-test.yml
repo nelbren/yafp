@@ -12,6 +12,8 @@ suites:
   - tests/zsh_history_test.zsh
   - tests/resources_test.bash
   - tests/codex_test.bash
+  - tests/antigravity_test.bash
+  - tests/fixtures/antigravity.json
   - tests/startup_update_test.bash
   - tests/block_frames_test.bash
   - tests/codex_display_cases.txt
@@ -164,11 +166,23 @@ suites:
   kind: integration
   stage: test
   runner: repository-script
-  entrypoint: tests/codex_test.ps1
+  entrypoint: scripts/windows/quality/codex.cmd
+  paths: [tests/codex_test.ps1]
   profiles: [review, ci, full]
   os: [windows]
   side_effects: local
-  requires: [powershell]
+  requires: [pwsh]
+  timeout_seconds: 120
+- id: antigravity-quota-windows
+  kind: integration
+  stage: test
+  runner: repository-script
+  entrypoint: scripts/windows/quality/antigravity.cmd
+  paths: [tests/antigravity_test.ps1, tests/fixtures/antigravity.json]
+  profiles: [review, ci, full]
+  os: [windows]
+  side_effects: local
+  requires: [pwsh]
   timeout_seconds: 60
 - id: block-frames-windows
   kind: integration

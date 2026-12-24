@@ -5,6 +5,8 @@ $env:YAFP_METRICS_DISABLED = '1'
 $env:COMPUTERNAME = 'quota-host'
 $env:USERNAME = 'quota-user'
 . (Join-Path $PSScriptRoot '../yafp-ps.ps1')
+# Exercise the Codex-only frame regardless of the local Antigravity settings.
+$global:YAFP_ANTIGRAVITY_CHECK_INTERVAL = 0
 function Test-YafpAdministrator { return $false }
 $temporary = Join-Path ([IO.Path]::GetTempPath()) ('yafp quota ' + [guid]::NewGuid())
 $null = New-Item -ItemType Directory $temporary
@@ -28,7 +30,10 @@ try {
     $fixture = @{
         account = @{ type = 'chatgpt'; email = 'PRIVATE' }
         result = @{ rateLimits = @{ primary = @{ usedPercent = 99 } }; rateLimitsByLimitId = @{
-            codex = @{ primary = @{ usedPercent = 25; resetsAt = $resetAt + 3600 }; secondary = @{ usedPercent = 40.1; resetsAt = $resetAt } }
+            codex = @{
+                primary = @{ usedPercent = 25; resetsAt = $resetAt + 3600; windowDurationMins = 10080 }
+                secondary = @{ usedPercent = 40.1; resetsAt = $resetAt; windowDurationMins = 300 }
+            }
             other = @{ primary = @{ usedPercent = 100 } }
         } }
     }
@@ -92,6 +97,10 @@ try {
         $sample = & $collector
         if ($sample.Remaining -ne 75 -or $null -ne $sample.ResetsAt) { throw 'Invalid reset timestamp discarded valid quota' }
     }
+    $fixture.result = @{ rateLimits = @{ primary = @{ usedPercent = 80; windowDurationMins = 10080 } } }
+    $fixture | ConvertTo-Json -Depth 10 | Set-Content $env:YAFP_CODEX_TEST_FIXTURE
+    $weeklyOnly = & $collector
+    if ($weeklyOnly.Weekly -ne 20 -or $null -ne $weeklyOnly.FiveHours) { throw 'Weekly-only quota' }
     $fixture.result = $originalResult
     foreach ($method in @('initialize', 'account/read', 'account/rateLimits/read')) {
         $fixture.error = $method
@@ -168,7 +177,7 @@ try {
         Import-YafpTheme
         foreach ($style in @('percent', 'symbols')) {
             $global:YAFP_CODEX_VALUE_STYLE = $style
-            $output = (@(Write-YafpCodex -Context ([pscustomobject]@{ Codex = $context }) 6>&1) |
+            $output = (@(Write-YafpAiQuota -Context ([pscustomobject]@{ Codex = $context }) 6>&1) |
                 ForEach-Object { "$_" }) -join ''
             if ($output -ne '↤[֍⟳d⟳h]') { throw "Pending quota reset placeholders: $theme/$style/$output" }
         }
@@ -181,7 +190,7 @@ try {
         Start-Sleep -Milliseconds 20
     }
     $global:LASTEXITCODE = 7
-    $out = (@(yafp-codex --debug 6>&1) | ForEach-Object { "$_" }) -join "`n"
+    $out = (@(Show-YafpCodex --debug 6>&1) | ForEach-Object { "$_" }) -join "`n"
     foreach ($expected in @("Worker: running (job $($job.Id))", 'Stage: account/rateLimits/read',
         'Reason: in-progress', 'ms (running)')) {
         if (-not $out.Contains($expected)) { throw "Missing live diagnostic: $expected" }
@@ -197,15 +206,19 @@ try {
     $null = Wait-Job $job -Timeout 15
     $context = Get-YafpCodexContext
     if ($null -ne $script:YafpCodexJob -or $context.Sample.Remaining -ne 59) { throw 'Worker not collected' }
-    $out = (@(yafp-codex -Diagnostics 6>&1) | ForEach-Object { "$_" }) -join "`n"
+    $out = (@(Show-YafpCodex -Diagnostics 6>&1) | ForEach-Object { "$_" }) -join "`n"
     foreach ($expected in @('Worker: idle', 'Stage: parse-limits', 'Reason: ok', 'Server PID:', 'Duration:')) {
         if (-not $out.Contains($expected)) { throw "Missing final diagnostic: $expected" }
     }
-    $out = (@(yafp-codex 6>&1) | ForEach-Object { "$_" }) -join "`n"
+    $out = (@(Show-YafpCodex 6>&1) | ForEach-Object { "$_" }) -join "`n"
+    $plain = $out -replace '\x1b\[[0-9;]*m', ''
+    if (-not $plain.Contains('      5 Hours: 59%') -or -not $plain.Contains('       Weekly: 75%')) {
+        throw 'Quota labels must follow window duration'
+    }
     if ($out.Contains('Stage:')) { throw 'Default report changed' }
     $savedDiagnostic = $script:YafpCodexControl.Diagnostic
     $script:YafpCodexControl.Diagnostic = $null
-    $out = (@(yafp-codex --debug 6>&1) | ForEach-Object { "$_" }) -join "`n"
+    $out = (@(Show-YafpCodex --debug 6>&1) | ForEach-Object { "$_" }) -join "`n"
     if (-not $out.Contains('Reason: no-diagnostics')) { throw 'Legacy worker not supported' }
     $script:YafpCodexControl.Diagnostic = $savedDiagnostic
 
@@ -221,7 +234,7 @@ try {
                 foreach ($state in @('missing-cli', 'missing-python', 'logged-out', 'unsupported-auth', 'timeout', 'unavailable')) {
                     $script:YafpCodexSample = [pscustomobject]@{ State = $state; Remaining = $null }
                     $context = Get-YafpCodexContext
-                    $output = (@(Write-YafpCodex -Context ([pscustomobject]@{ Codex = $context }) 6>&1) |
+                    $output = (@(Write-YafpAiQuota -Context ([pscustomobject]@{ Codex = $context }) 6>&1) |
                         ForEach-Object { "$_" }) -join ''
                     if ($output -ne '↤[֍dh]' -or $context.Foreground -ne 'Red') {
                         throw "Incorrect unavailable quota frame: $theme/$style/$state/$output"
@@ -268,7 +281,16 @@ try {
             $expected = if ($null -eq $reset) { '' } else { '0d0h' }
             if (-not $plain.Contains("        Reset: $expected")) { throw 'Missing/expired diagnostic reset' }
         }
-        $script:YafpCodexSample.ResetsAt = $savedReportReset
+        $script:YafpCodexSample = [pscustomobject]@{ State = 'ok'; Remaining = 0; FiveHours = 0; Weekly = 35 }
+        $out = (@(Show-YafpCodex -Diagnostics 6>&1) | ForEach-Object { "$_" }) -join "`n"
+        if (-not $out.Contains("`e[91m0%") -or -not $out.Contains("`e[93m35%")) { throw 'Window colors' }
+        $script:YafpCodexSample = $weeklyOnly
+        $out = (@(Show-YafpCodex 6>&1) | ForEach-Object { "$_" }) -join "`n"
+        $plain = $out -replace '\x1b\[[0-9;]*m', ''
+        if (-not $plain.Contains('      5 Hours: ') -or -not $plain.Contains('       Weekly: 20%')) {
+            throw 'Weekly-only report'
+        }
+        $savedSample.ResetsAt = $savedReportReset
     }
     finally {
         $script:YafpCodexSample = $savedSample; $script:YafpCodexAttempt = $savedAttempt
@@ -299,7 +321,7 @@ try {
         }
         try {
             $script:codexWrites.Clear()
-            Write-YafpCodex -Context ([pscustomobject]@{ Codex = (Get-YafpCodexContext) })
+            Write-YafpAiQuota -Context ([pscustomobject]@{ Codex = (Get-YafpCodexContext) })
             $foreground = if ($theme -eq 'default') { $script:grayColorForeground } else { 'White' }
             $background = if ($theme -eq 'default') { $script:grayColorBackground } else { $null }
             foreach ($index in @(0, 2)) {

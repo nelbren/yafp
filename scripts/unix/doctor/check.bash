@@ -86,6 +86,7 @@ check_configuration() {
     local osc133=''
     local remote_interval=''
     local codex_interval='' codex_values=''
+    local agy_interval='' agy_values='' agy_group='' agy_threshold=''
     local resource_interval=''
     local resource_labels='' resource_values=''
     local remote_countdown_style=''
@@ -137,7 +138,11 @@ check_configuration() {
         printf "__YAFP_REMOTE_CHECK_INTERVAL=%s\n" \
             "${YAFP_REMOTE_CHECK_INTERVAL-}"
         printf "__YAFP_CODEX_CHECK_INTERVAL=%s\n" "${YAFP_CODEX_CHECK_INTERVAL-0}"
+        printf "__YAFP_ANTIGRAVITY_CHECK_INTERVAL=%s\n" "${YAFP_ANTIGRAVITY_CHECK_INTERVAL-0}"
         printf "__YAFP_CODEX_VALUE_STYLE=%s\n" "${YAFP_CODEX_VALUE_STYLE-percent}"
+        printf "__YAFP_ANTIGRAVITY_VALUE_STYLE=%s\n" "${YAFP_ANTIGRAVITY_VALUE_STYLE-percent}"
+        printf "__YAFP_ANTIGRAVITY_GROUP=%s\n" "${YAFP_ANTIGRAVITY_GROUP-gemini}"
+        printf "__YAFP_ANTIGRAVITY_PERCENT_AT_OR_BELOW=%s\n" "${YAFP_ANTIGRAVITY_PERCENT_AT_OR_BELOW-}"
         printf "__YAFP_RESOURCE_CHECK_INTERVAL=%s\n" \
             "${YAFP_RESOURCE_CHECK_INTERVAL-0}"
         printf "__YAFP_RESOURCE_LABEL_STYLE=%s\n" "${YAFP_RESOURCE_LABEL_STYLE-letters}"
@@ -169,7 +174,11 @@ check_configuration() {
             __YAFP_OSC133) osc133="$value" ;;
             __YAFP_REMOTE_CHECK_INTERVAL) remote_interval="$value" ;;
             __YAFP_CODEX_CHECK_INTERVAL) codex_interval="$value" ;;
+            __YAFP_ANTIGRAVITY_CHECK_INTERVAL) agy_interval="$value" ;;
             __YAFP_CODEX_VALUE_STYLE) codex_values="$value" ;;
+            __YAFP_ANTIGRAVITY_VALUE_STYLE) agy_values="$value" ;;
+            __YAFP_ANTIGRAVITY_GROUP) agy_group="$value" ;;
+            __YAFP_ANTIGRAVITY_PERCENT_AT_OR_BELOW) agy_threshold="$value" ;;
             __YAFP_RESOURCE_CHECK_INTERVAL) resource_interval="$value" ;;
             __YAFP_RESOURCE_LABEL_STYLE) resource_labels="$value" ;;
             __YAFP_RESOURCE_VALUE_STYLE) resource_values="$value" ;;
@@ -237,6 +246,38 @@ check_configuration() {
         percent|symbols) doctor_pass "YAFP_CODEX_VALUE_STYLE is valid: $codex_values" ;;
         *) doctor_error 'YAFP_CODEX_VALUE_STYLE must be percent or symbols' ;;
     esac
+
+    if [[ "$agy_interval" =~ ^(0|[1-9][0-9]{0,4})$ ]] &&
+       [ "$agy_interval" -le 86400 ]; then
+        doctor_pass "YAFP_ANTIGRAVITY_CHECK_INTERVAL is valid: $agy_interval"
+        if [ "$agy_interval" -gt 0 ]; then
+            for key in agy python3; do
+                if command -v "$key" >/dev/null 2>&1; then
+                    doctor_pass "Antigravity quota dependency found: $key"
+                else
+                    doctor_warning "Antigravity quota unavailable without: $key"
+                fi
+            done
+        fi
+    else
+        doctor_error 'YAFP_ANTIGRAVITY_CHECK_INTERVAL must be an integer from 0 to 86400'
+    fi
+    case "$agy_values" in
+        percent|symbols) doctor_pass "YAFP_ANTIGRAVITY_VALUE_STYLE is valid: $agy_values" ;;
+        *) doctor_error 'YAFP_ANTIGRAVITY_VALUE_STYLE must be percent or symbols' ;;
+    esac
+
+    case "$agy_group" in
+        gemini|third-party|all) ;;
+        *) doctor_error 'YAFP_ANTIGRAVITY_GROUP must be gemini, third-party or all' ;;
+    esac
+    case "$agy_threshold" in
+        ''|0|[1-9]|[1-9][0-9]|100) ;;
+        *) doctor_error 'YAFP_ANTIGRAVITY_PERCENT_AT_OR_BELOW must be from 0 to 100' ;;
+    esac
+    if [ "$agy_interval" != 0 ] && command -v agy >/dev/null && ! agy usage --help 2>&1 | grep -q -- '--json'; then
+        doctor_warning 'Antigravity requires agy usage --json (1.5.22+)'
+    fi
 
     case "$resource_labels" in
         letters|unicode) doctor_pass "YAFP_RESOURCE_LABEL_STYLE is valid: $resource_labels" ;;

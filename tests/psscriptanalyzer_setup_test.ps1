@@ -11,7 +11,7 @@ $state = @{
     failImport = $false
 }
 
-function Get-Module {
+function Get-MockModule {
     param([switch]$ListAvailable, [string]$Name)
     if (-not $ListAvailable -or $Name -ne 'PSScriptAnalyzer') {
         throw 'Unexpected module lookup'
@@ -21,7 +21,7 @@ function Get-Module {
     }
 }
 
-function Install-Module {
+function Install-MockModule {
     [CmdletBinding()]
     param(
         [string]$Name, [string]$RequiredVersion, [string]$Scope,
@@ -36,7 +36,7 @@ function Install-Module {
     $state.installedVersion = $RequiredVersion
 }
 
-function Import-Module {
+function Import-MockModule {
     [CmdletBinding()]
     param([string]$Name, [string]$RequiredVersion, [switch]$Force)
     if ($Name -ne 'PSScriptAnalyzer' -or $RequiredVersion -ne '1.25.0' -or
@@ -47,7 +47,7 @@ function Import-Module {
     if ($state.failImport) { throw 'Simulated import failure' }
 }
 
-function Get-Command {
+function Get-MockCommand {
     [CmdletBinding()]
     param([string]$Name, [string]$Module)
     if ($Name -ne 'Invoke-ScriptAnalyzer' -or $Module -ne 'PSScriptAnalyzer') {
@@ -56,7 +56,19 @@ function Get-Command {
     $state.commandChecks++
 }
 
-$plan = & $setup -DryRun | Out-String
+function Invoke-SetupUnderTest {
+    param([switch]$DryRun)
+
+    # Route only this setup invocation to the test doubles. The aliases
+    # disappear when the function returns, including on simulated failures.
+    Set-Alias -Scope Local -Name Get-Module -Value Get-MockModule
+    Set-Alias -Scope Local -Name Install-Module -Value Install-MockModule
+    Set-Alias -Scope Local -Name Import-Module -Value Import-MockModule
+    Set-Alias -Scope Local -Name Get-Command -Value Get-MockCommand
+    & $setup -DryRun:$DryRun
+}
+
+$plan = Invoke-SetupUnderTest -DryRun | Out-String
 if ($plan -notmatch 'Install-Module PSScriptAnalyzer -RequiredVersion 1.25.0' -or
     $state.installCalls -ne 0 -or $state.importCalls -ne 0) {
     throw 'Dry run must describe installation without modifying modules'
@@ -64,16 +76,16 @@ if ($plan -notmatch 'Install-Module PSScriptAnalyzer -RequiredVersion 1.25.0' -o
 
 # An older version must not satisfy the pinned dependency.
 $state.installedVersion = '1.24.0'
-$null = & $setup
+$null = Invoke-SetupUnderTest
 if ($state.installCalls -ne 1 -or $state.importCalls -ne 1 -or
     $state.commandChecks -ne 1) {
     throw 'Installation did not verify the pinned module and command'
 }
-$null = & $setup
+$null = Invoke-SetupUnderTest
 if ($state.installCalls -ne 1 -or $state.importCalls -ne 2) {
     throw 'Repeated setup must verify the module without reinstalling'
 }
-$plan = & $setup -DryRun | Out-String
+$plan = Invoke-SetupUnderTest -DryRun | Out-String
 if ($plan -notmatch 'already installed' -or $state.importCalls -ne 2) {
     throw 'Installed-module dry run changed modules or produced an incorrect plan'
 }
@@ -81,7 +93,7 @@ if ($plan -notmatch 'already installed' -or $state.importCalls -ne 2) {
 $state.installedVersion = $null
 $state.failInstall = $true
 $failure = $null
-try { $null = & $setup } catch { $failure = $_.Exception.Message }
+try { $null = Invoke-SetupUnderTest } catch { $failure = $_.Exception.Message }
 if ($failure -ne 'Simulated installation failure' -or
     $state.importCalls -ne 2) {
     throw 'Installation failure was not propagated'
@@ -89,7 +101,7 @@ if ($failure -ne 'Simulated installation failure' -or
 $state.installedVersion = '1.25.0'
 $state.failImport = $true
 $failure = $null
-try { $null = & $setup } catch { $failure = $_.Exception.Message }
+try { $null = Invoke-SetupUnderTest } catch { $failure = $_.Exception.Message }
 if ($failure -ne 'Simulated import failure' -or $state.commandChecks -ne 2) {
     throw 'Import failure was not propagated'
 }

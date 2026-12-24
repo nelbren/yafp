@@ -49,16 +49,17 @@ function global:Format-YafpCodexReset {
 }
 
 function global:Format-YafpCodexSegment {
-    param([AllowNull()][Nullable[int]]$Value)
-    $text = '֍dh'; $color = 'Red'
+    param([AllowNull()][Nullable[int]]$Value, [string]$Style = $global:YAFP_CODEX_VALUE_STYLE,
+          [string]$ThresholdName = 'YAFP_CODEX_PERCENT_AT_OR_BELOW', [string]$Icon = '֍')
+    $text = "$Icondh"; $color = 'Red'
     if ($null -ne $Value -and $Value -ge 0 -and $Value -le 100) {
         $color = if ($Value -ge 50) { 'Green' } elseif ($Value -ge 25) { 'Yellow' } else { 'Red' }
-        $text = "֍$Value%"
-        if ($global:YAFP_CODEX_VALUE_STYLE -eq 'symbols') {
-            $threshold = [string](Get-Variable -Name YAFP_CODEX_PERCENT_AT_OR_BELOW -Scope Global -ValueOnly -ErrorAction Ignore)
+        $text = "$Icon$Value%"
+        if ($Style -eq 'symbols') {
+            $threshold = [string](Get-Variable -Name $ThresholdName -Scope Global -ValueOnly -ErrorAction Ignore)
             if ($threshold -cnotmatch '\A(?:0|[1-9][0-9]?|100)\z' -or $Value -gt [int]$threshold) {
                 $cells = @('⡀', '⣀', '⣄', '⣤', '⣦', '⣶', '⣷', '⣿')
-                $text = '֍' + $cells[[Math]::Min(7, [int][Math]::Floor($Value * 8 / 100))]
+                $text = $Icon + $cells[[Math]::Min(7, [int][Math]::Floor($Value * 8 / 100))]
             }
         }
     }
@@ -123,20 +124,6 @@ function global:Get-YafpCodexContext {
     }
 }
 
-function global:Write-YafpCodex {
-    param([Parameter(Mandatory)][object]$Context)
-    if (-not $Context.PSObject.Properties['Codex'] -or $null -eq $Context.Codex) { return }
-    $foreground = 'White'; $background = $null
-    if ($script:YafpThemeName -eq 'default') {
-        $foreground = $script:grayColorForeground
-        $background = $script:grayColorBackground
-    }
-    Write-YafpText -Text '↤[' -ForegroundColor $foreground -BackgroundColor $background -NoNewline
-    Write-YafpText -Text $Context.Codex.Text -ForegroundColor $Context.Codex.Foreground `
-        -BackgroundColor $null -NoNewline
-    Write-YafpText -Text ']' -ForegroundColor $foreground -BackgroundColor $background -NoNewline
-}
-
 function global:Show-YafpCodex {
     param([Alias('Debug')][switch]$Diagnostics)
     if ($args.Count -gt 0) {
@@ -174,6 +161,12 @@ function global:Show-YafpCodex {
     $report = "        Reset: $escape[$($resetColor)m$resetText$escape[0m`n" +
         "        State: $escape[$($stateColor)m$stateIcon $state$escape[0m`n" +
         "    Remaining: $escape[$($remainingColor)m$remainingText$escape[0m"
+    foreach ($field in ([ordered]@{ '      5 Hours' = 'FiveHours'; '       Weekly' = 'Weekly' }).GetEnumerator()) {
+        $value = if ($state -eq 'ok' -and $quota.Sample.PSObject.Properties[$field.Value]) {
+            $quota.Sample.($field.Value)
+        }
+        $report += "`n$($field.Key): " + (Format-YafpAiPercentage $value)
+    }
     if ($Diagnostics) { $report += "`n" + (Get-YafpCodexDebugReport -Disabled ($state -eq 'disabled')) }
     . (Join-Path $script:YafpRoot 'scripts/windows/preview/lib/frame.ps1')
     Write-YafpPreviewFrame -Text $report -FitContent -Title '֍ yafp-codex'

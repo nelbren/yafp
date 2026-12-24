@@ -227,6 +227,8 @@ for dark in 0 1; do
 
     ) done
 done
+# Give the report fixtures a stable width independent of the theme subshells.
+COLUMNS=120
 out="$(yafp_remote_status_report current 0 0 1 0 300 0)"
 contains "$out" ' Refreshing · last:  Up to date' 'Detailed refresh icon'
 for remaining in 175 ''; do
@@ -255,6 +257,9 @@ plain
 contains "$out" ' Succeeded: 11 (085%)' 'Framed succeeded precision'
 contains "$out" ' Failed:     2 (015%)' 'Framed failed alignment'
 contains "$out" ' Total:     13 (100%)' 'Framed total'
+out="$(NO_COLOR='' yafp-help plain)"
+contains "$out" 'yafp-status' 'Plain help includes commands'
+case "$out" in *'┌'*) fail 'Plain help must not include a frame' ;; esac
 out="$(NO_COLOR='' yafp-help)"
 contains "$out" '┌' 'Help opening frame'
 contains "$out" '┘' 'Help closing frame'
@@ -262,7 +267,8 @@ contains "$out" $'\033[93myafp-status' 'Help command color'
 contains "$out" $'\033[90m   ├──' 'Gray sibling connector'
 contains "$out" $'\033[90m   └──' 'Gray last connector'
 plain
-contains "$out" '   └──  yafp-codex' 'Only child'
+contains "$out" '   ├──  yafp-ia' 'Combined quota report'
+contains "$out" '   └── ✦ yafp-antigravity' 'Last quota report'
 contains "$out" '   └──  yafp-demo' 'Final group'
 contains "$out" 'yafp-resources • Show the latest RAM, swap, CPU, and disk sample.' 'Help entries retained'
 contains "$out" 'yafp-git • List files behind the Git counters.' 'Git help entry'

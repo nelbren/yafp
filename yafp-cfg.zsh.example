@@ -24,6 +24,7 @@ YAFP_CLOCK=1
 
 # Metallic shine: off, point, diagonal-45, diagonal-135 (alias: diagonal),
 # vertical-right, vertical-left, horizontal-down, horizontal-up, or random.
+YAFP_SCREEN_LAYOUT=${YAFP_SCREEN_LAYOUT:-center}  # center or fill
 YAFP_SCREEN_SHINE=off
 
 # Background behind the screen artwork: off, matrix, star_wars, star_trek, tron, cyberpunk,
@@ -58,6 +59,9 @@ YAFP_REMOTE_COUNTDOWN_STYLE="numeric"
 # yafp-status progress bar: blocks or symbols (Braille).
 YAFP_STATUS_PROGRESS_STYLE="blocks"
 
+# Single character between AI quotas in the shared prompt frame.
+YAFP_AI_SEPARATOR='┊'
+
 # --- Codex account quota ---
 # Read remaining Codex quota through the installed, signed-in Codex CLI.
 # 0 disables checks; 300 enables a background refresh every five minutes.
@@ -67,6 +71,14 @@ YAFP_CODEX_CHECK_INTERVAL=0
 YAFP_CODEX_VALUE_STYLE="percent"
 # Optional with symbols: show the percentage at or below this remaining quota.
 # YAFP_CODEX_PERCENT_AT_OR_BELOW=24
+
+# --- Antigravity CLI (agy usage --json), 0 disables, 300 = five minutes ---
+YAFP_ANTIGRAVITY_CHECK_INTERVAL=0
+# gemini, third-party (Claude/GPT), or all
+YAFP_ANTIGRAVITY_GROUP='gemini'
+# percent or symbols
+YAFP_ANTIGRAVITY_VALUE_STYLE='percent'
+# YAFP_ANTIGRAVITY_PERCENT_AT_OR_BELOW=25
 
 # --- Machine resources ---
 # Sample CPU, RAM, swap, and disk capacity in the background (seconds).

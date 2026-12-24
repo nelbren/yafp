@@ -1,9 +1,93 @@
-# Resources and Codex quota
+# System resources and quotas for Codex and Antigravity
 
 [Documentation index](../README.md#guides)
 
 Use `yafp-resources` for CPU, RAM, swap and disk details. Use `yafp-codex`
 for the remaining quota and reset time. Both reports use cached samples.
+
+## Combined AI report
+
+Run `yafp-ia` to see both reports. Codex appears on the left and Antigravity
+on the right when the terminal fits both frames, two spaces between them
+and one spare column to prevent wrapping. Otherwise Codex appears above
+Antigravity. In the two-column layout, YAFP omits the Gemini heading when
+Gemini is the only group so the quota fields align.
+Each report appears only if its `YAFP_CODEX_CHECK_INTERVAL` or
+`YAFP_ANTIGRAVITY_CHECK_INTERVAL` is an integer from 1 to 86400 seconds
+without leading zeros. If neither is enabled, the command prints nothing.
+Use `yafp-ia --debug` to include diagnostics for the enabled providers.
+
+## Antigravity CLI
+
+Install [Antigravity CLI](https://antigravity.google/docs/cli/commands/usage/)
+1.5.22 or later. Sign in with your account and check that `agy usage --json`
+returns your quotas. Google does not support this query when you sign in
+with a Gemini API key. Bash and zsh also require Python 3.7 or later.
+PowerShell 7 uses a native collector.
+
+To enable both groups, add these settings to `yafp-cfg.bash` or `yafp-cfg.zsh`.
+
+```bash
+YAFP_ANTIGRAVITY_CHECK_INTERVAL=300
+YAFP_ANTIGRAVITY_GROUP=all
+YAFP_ANTIGRAVITY_VALUE_STYLE=symbols
+YAFP_ANTIGRAVITY_PERCENT_AT_OR_BELOW=25
+```
+
+For PowerShell, add the equivalent settings to `yafp-cfg.ps1`.
+
+```powershell
+$global:YAFP_ANTIGRAVITY_CHECK_INTERVAL = 300
+$global:YAFP_ANTIGRAVITY_GROUP = 'all'
+$global:YAFP_ANTIGRAVITY_VALUE_STYLE = 'symbols'
+$global:YAFP_ANTIGRAVITY_PERCENT_AT_OR_BELOW = 25
+```
+
+Run `yafp-reload`. The first query runs in the background. The default
+interval of `0` disables monitoring. To enable it, set the interval to
+a value between 1 and 86400 seconds. Choose `gemini` (✦, the default),
+`third-party` (🤖, Claude and GPT), or `all` (both groups).
+
+For each group, YAFP displays the lower of the two remaining percentages
+for the five-hour and weekly windows. The five-hour window wins ties.
+With the default `percent` style, you might see `↤[✦82% 3h25m┊🤖64%]`.
+The countdown appears only if the selected window has a reset time.
+With `symbols`, you can set a threshold from 0 to 100. The prompt switches
+to a percentage when the remaining quota reaches or falls below that
+threshold. The `` icon indicates missing data.
+
+Codex and Antigravity share one block in the prompt. To change the default
+separator `┊`, set [`YAFP_AI_SEPARATOR`](PROMPT.md).
+
+`yafp-antigravity` shows the query status and a section for each selected
+group. This example shows the report with Gemini enabled.
+
+```text
+┌───────────────────────┐
+│  ✦ yafp-antigravity   │
+├───────────────────────┤
+│         State:  ok  │
+│ ✦ Gemini              │
+│         Reset: 4h57m │
+│     Remaining: 100%  │
+│       5 Hours: 100%  │
+│        Weekly: 100%  │
+└───────────────────────┘
+```
+
+`Reset` shows when the quota that determines `Remaining` resets.
+The report always shows percentages, even when the prompt uses symbols.
+Each percentage appears in green at 50% or above, yellow from 25% to 49%,
+and red below 25%. The `` icon indicates missing data. With `all`, the
+Claude/GPT section appears below Gemini.
+
+- `yafp-antigravity --debug` adds worker details and query duration.
+- `yafp-screen-antigravity` opens the dedicated screen.
+- `yafp-doctor` checks the configuration and whether the CLI supports the query.
+
+If you see `cli-error` or the quota is unavailable, check your session with
+`agy usage --json` and your CLI version with `agy --version`. After an error,
+YAFP retries at the next scheduled refresh.
 
 ## Background resource monitoring
 
@@ -428,6 +512,8 @@ pending refresh to finish. Lines wrap inside the frame in narrow terminals:
 │         Reset: 1d8h │
 │         State:  ok │
 │     Remaining: 74%  │
+│       5 Hours: 91%  │
+│        Weekly: 74%  │
 └──────────────────────┘
 ```
 
@@ -441,8 +527,13 @@ that no valid value is available; an elapsed deadline appears as `0d0h`.
 ` pending`, ` disabled`, ` logged-out`, ` unsupported-auth`, ` missing-cli`
 or ` missing-python`, ` timeout`, and ` unavailable`. The percentage retains
 the prompt's green/yellow/red thresholds. When monitoring is disabled, the
-hint for enabling it is also retained. Per-window details and sample age are
-no longer printed in this summary.
+hint for enabling it is also retained.
+
+`5 Hours` and `Weekly` show the remaining percentage for each window, with
+independent colors. Codex identifies these windows by duration. If your
+account has only a weekly quota, `5 Hours` shows ``. A reported `0%` means
+the quota is exhausted. Older samples without durations show `` until
+the next refresh. The report never starts a second query for these rows.
 
 ### Debug the quota collector
 

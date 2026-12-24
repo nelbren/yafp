@@ -1,22 +1,31 @@
 # On-demand terminal screen; the prompt never loads or runs the art renderer.
 yafp-screen() {
     if [ -n "${ZSH_VERSION:-}" ]; then emulate -L zsh -o KSH_ARRAYS; fi
-    local view=${1:-all} key old_tty screen_status=0 codex='֍dh' codex_color=90 args=() rendered
+    local view='' key old_tty screen_status=0 codex='֍dh' codex_color=90 args=() rendered
     local frames=() frame delay step=0 shine=${YAFP_SCREEN_SHINE:-off} sweep_state=:0
-    local background_seed=$RANDOM sample=0 show_background=0
+    local background_seed=$RANDOM sample=0 show_background=0 layout_until=off
     local legacy_bash=0 tty_timeout=10 next_timeout i=0
     if [ -z "${ZSH_VERSION:-}" ] && [ "${BASH_VERSINFO[0]}" -lt 4 ]; then legacy_bash=1; fi
-    case "$#:$view" in 1:themes)
+    local layout='' option
+    for option in "$@"; do
+        case "$option" in
+            --fill|--center) if [ -z "$layout" ]; then layout=${option#--}; continue; fi ;;
+            all|resources|ia|codex|antigravity|git|themes)
+                if [ -z "$view" ]; then view=$option; continue; fi ;;
+        esac
+        printf '%s\n' 'Usage: yafp-screen [all|resources|ia|codex|antigravity|git|themes] [--fill|--center]' >&2
+        return 2
+    done
+    view=${view:-all}
+    layout=${layout:-${YAFP_SCREEN_LAYOUT:-center}}
+    if [ "$layout" != fill ]; then layout=center; fi
+    if [ "$view" = themes ]; then
         local themes
         themes=$(python3 "$YAFP_ROOT/scripts/unix/screen/render.py" --theme-table "--background=${YAFP_SCREEN_BACKGROUND:-off}") || return
         . "$YAFP_ROOT/scripts/unix/preview/lib/frame.bash" || return
         yafp_preview_frame "$themes" '' fit-content ' yafp-screen-themes'
         return
-        ;;
-    0:all|1:all|1:resources|1:codex|1:git) ;; *)
-        printf '%s\n' 'Usage: yafp-screen [resources|codex|git|themes]' >&2
-        return 2 ;;
-    esac
+    fi
     if [ ! -t 0 ] || [ ! -t 1 ]; then
         printf '%s\n' 'yafp-screen requires an interactive terminal.' >&2
         return 1
@@ -39,8 +48,18 @@ yafp-screen() {
     stty -echo -icanon min 0 time 10 || { trap - INT TERM HUP; return 1; }
     printf '\0337\033[?1049h\033[?25l\033[H'
     while :; do
-        args=(--view "$view" --columns "${COLUMNS:-80}" --lines "${LINES:-24}")
-        if [ "$view" = all ] || [ "$view" = codex ]; then
+        args=(--view "$view" "--$layout" --columns "${COLUMNS:-80}" --lines "${LINES:-24}")
+        if [ "$view" = ia ] || [ "$view" = antigravity ] || [ "$view" = all ]; then
+            if command -v yafp_antigravity_context >/dev/null; then
+                yafp_antigravity_context
+                if [ -n "$yafp_ctx_antigravity" ]; then
+                    for ((i=0; i<${#yafp_ctx_antigravity_tokens[@]}; i++)); do
+                        args+=(--antigravity "${yafp_ctx_antigravity_tokens[$i]}" "${yafp_ctx_antigravity_colors[$i]}")
+                    done
+                fi
+            fi
+        fi
+        if [ "$view" = ia ] || [ "$view" = all ] || [ "$view" = codex ]; then
             yafp_codex_context
             codex=${yafp_ctx_codex_token:-֍dh}
             codex_color=${yafp_ctx_codex_color:-90}
@@ -68,6 +87,7 @@ yafp-screen() {
             args+=(--colors "$codex_color" 90 90 90 90)
         fi
         args+=(--background-seed "$background_seed" --background-turn "$((sample / 15))")
+        if [ "$layout_until" != off ]; then args+=(--layout-until "$layout_until"); fi
         if [ "$show_background" = 1 ]; then args+=(--show-background); fi
         sample=$((sample + 1))
         rendered=$(PYTHONIOENCODING=utf-8 python3 "$YAFP_ROOT/scripts/unix/screen/render.py" "${args[@]}" \
@@ -82,6 +102,11 @@ yafp-screen() {
         if [ "$shine" = random ]; then
             sweep_state=${rendered%%$'\n'*}
             sweep_state=${sweep_state%$'\r'}
+            rendered=${rendered#*$'\n'}
+        fi
+        if [ "$layout_until" != off ]; then
+            layout_until=${rendered%%$'\n'*}
+            layout_until=${layout_until%$'\r'}
             rendered=${rendered#*$'\n'}
         fi
         frames=()
@@ -108,7 +133,14 @@ yafp-screen() {
             else
                 IFS= read -r -s -n 1 -t "$delay" key || true
             fi
-            case "$key" in b|B) show_background=$((1 - show_background)) ;; q|Q|$'\033'|$'\003') break 2 ;; esac
+            case "$key" in
+                f|F)
+                    layout_until=0
+                    if [ "$layout" = fill ]; then layout=center; else layout=fill; fi
+                    break ;;
+                b|B) show_background=$((1 - show_background)) ;;
+                q|Q|$'\033'|$'\003') break 2 ;;
+            esac
             step=$((step + 1))
         done
     done
@@ -117,8 +149,15 @@ yafp-screen() {
     return "$screen_status"
 }
 
+yafp-screen-ia() {
+    yafp-screen ia "$@"
+}
+
 yafp-screen-codex() {
     yafp-screen codex "$@"
+}
+yafp-screen-antigravity() {
+    yafp-screen antigravity "$@"
 }
 
 yafp-screen-git() {

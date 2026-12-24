@@ -36,14 +36,16 @@ class ScreenPtyTests(unittest.TestCase):
                     [shell, *options, "-c", f"""
                         . {context}
                         yafp-screen() {{ printf '%s\\n' "$@"; }}
+                        yafp-screen-ia
                         yafp-screen-codex
+                        yafp-screen-antigravity
                         yafp-screen-git
                         yafp-screen-resources
                         yafp-screen-themes
                     """],
                     text=True, timeout=5,
                 )
-                self.assertEqual(output.splitlines(), ["codex", "git", "resources", "themes"])
+                self.assertEqual(output.splitlines(), ["ia", "codex", "antigravity", "git", "resources", "themes"])
 
     @unittest.skipIf(pty is None, "Unix shells are unavailable on this platform")
     def test_theme_list_frames_the_renderer_catalog(self):
@@ -67,11 +69,33 @@ class ScreenPtyTests(unittest.TestCase):
 
     @unittest.skipIf(pty is None, "pseudo-terminals are unavailable on this platform")
     def test_screen_switches_quota_format_when_the_cached_sample_changes(self):
+        self.check_quota_updates("codex", "0 ok 25 25 - 0\n", (
+            ("Codex ⣄0s", "0 ok 24 24 - 0\n"),
+            ("Codex 24% 0s", "0 ok 25 25 - 0\n"),
+            ("Codex ⣄0s", None),
+        ))
+
+    @unittest.skipIf(pty is None, "pseudo-terminals are unavailable on this platform")
+    def test_antigravity_screen_tracks_both_groups(self):
+        self.check_quota_updates("antigravity", "ok 1\n25 0 25 -\n24 - - 24\n", (
+            ("Gemini ⣄0s", "ok 2\n24 0 24 -\n90 - - 90\n"),
+            ("Claude/GPT ⣿", None),
+        ))
+
+    @unittest.skipIf(pty is None, "pseudo-terminals are unavailable on this platform")
+    def test_ia_screen_includes_codex_and_antigravity(self):
+        self.check_quota_updates("antigravity", "ok 1\n25 0 25 -\n24 - - 24\n", (
+            ("Codex OFF", None),
+            ("Gemini ⣄0s", None),
+            ("Claude/GPT 24%", None),
+        ), view="ia")
+
+    def check_quota_updates(self, provider, initial, updates, view=None):
         shells = [shell for shell in ("bash", "zsh") if shutil.which(shell)]
         for shell in shells:
             with self.subTest(shell=shell), tempfile.TemporaryDirectory() as directory:
                 sample = Path(directory) / "sample"
-                sample.write_text("0 ok 25 25 - 0\n")
+                sample.write_text(initial)
                 master, slave = pty.openpty()
                 # Force the compact text view so the actual token is visible.
                 fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack("HHHH", 4, 24, 0, 0))
@@ -79,10 +103,13 @@ class ScreenPtyTests(unittest.TestCase):
                     YAFP_ROOT={shlex.quote(str(ROOT))}
                     . "$YAFP_ROOT/scripts/unix/codex/context.bash"
                     . "$YAFP_ROOT/scripts/unix/screen/context.bash"
-                    YAFP_CODEX_CHECK_INTERVAL=300 YAFP_CODEX_ATTEMPT=$SECONDS
-                    YAFP_CODEX_DIR={shlex.quote(directory)}
-                    YAFP_CODEX_VALUE_STYLE=symbols YAFP_CODEX_PERCENT_AT_OR_BELOW=24
-                    yafp-screen-codex
+                    . "$YAFP_ROOT/scripts/unix/antigravity/context.bash"
+                    YAFP_ANTIGRAVITY_GROUP=all
+                    YAFP_{provider.upper()}_CHECK_INTERVAL=300 YAFP_{provider.upper()}_ATTEMPT=$SECONDS
+                    YAFP_{provider.upper()}_DIR={shlex.quote(directory)}
+                    YAFP_{provider.upper()}_VALUE_STYLE=symbols YAFP_{provider.upper()}_PERCENT_AT_OR_BELOW=24
+                    yafp_resources_context() {{ exit 99; }}
+                    yafp-screen-{view or provider}
                 """
                 shell_options = ["--noprofile", "--norc"] if shell == "bash" else ["-df"]
                 environment = {**os.environ, "TERM": "xterm-256color", "COLUMNS": "24", "LINES": "4"}
@@ -94,11 +121,7 @@ class ScreenPtyTests(unittest.TestCase):
                     ) as process:
                         output = bytearray()
                         try:
-                            for expected, next_sample in (
-                                ("Codex ⣄0s", "0 ok 24 24 - 0\n"),
-                                ("Codex 24% 0s", "0 ok 25 25 - 0\n"),
-                                ("Codex ⣄0s", None),
-                            ):
+                            for expected, next_sample in updates:
                                 output.clear()
                                 deadline = time.monotonic() + 5
                                 while expected.encode() not in output and time.monotonic() < deadline:
@@ -145,7 +168,14 @@ class ScreenPtyTests(unittest.TestCase):
     def test_tron_resource_refresh_is_silent_in_zsh(self):
         self._run_installed_screen("zsh", ["-df"], background="tron")
 
-    def _run_installed_screen(self, shell, options, mode="off", background="off"):
+    @unittest.skipIf(pty is None, "Unix shells are unavailable on this platform")
+    def test_layout_toggle_redraws_in_both_shells(self):
+        for shell, options in (("bash", ["--noprofile", "--norc"]), ("zsh", ["-df"])):
+            if shutil.which(shell):
+                with self.subTest(shell=shell):
+                    self._run_installed_screen(shell, options, toggle=True)
+
+    def _run_installed_screen(self, shell, options, mode="off", background="off", toggle=False):
         with tempfile.TemporaryDirectory() as directory:
             install = Path(directory)
             entrypoint = install / f"yafp-ps1.{shell}"
@@ -164,6 +194,11 @@ class ScreenPtyTests(unittest.TestCase):
                 (install / name).symlink_to(ROOT / name, target_is_directory=True)
 
             cols, rows = (18, 8) if mode == "off" and background == "off" else (80, 24)
+            if toggle:
+                cols, rows = 120, 40
+            if background == "tron":
+                # Leave visible lanes between the four full-height percentage tiles.
+                cols = 180
             environment = {
                 **os.environ, "YAFP_NO_INSTALL_HOOKS": "1", "TERM": "xterm-256color",
                 "YAFP_CONFIG_FILE": str(config), "YAFP_METRICS_DISABLED": "1",
@@ -178,7 +213,9 @@ class ScreenPtyTests(unittest.TestCase):
                         yafp_ctx_resource_tokens=(C1% R2% S3% D4%)
                         yafp_ctx_resource_colors=(92 92 92 92)
                     }}
-                    yafp-screen-resources"""
+                    yafp-screen-resources --fill"""
+            if toggle:
+                script = f"source {shlex.quote(str(entrypoint))} && YAFP_SCREEN_LAYOUT=fill yafp-screen-resources --center"
             pid, master = pty.fork()
             if pid == 0:
                 fcntl.ioctl(0, termios.TIOCSWINSZ, struct.pack("HHHH", rows, cols, 0, 0))
@@ -206,7 +243,30 @@ class ScreenPtyTests(unittest.TestCase):
 
             try:
                 read_until(b"?1049h")
-                if background == "tron":
+                if toggle:
+                    for key, full in ((b"", False), (b"f", True), (b"f", False)):
+                        if key:
+                            output.clear()
+                            os.write(master, key)
+                        read_until(b"\x1b[J")
+                        if key:
+                            read_until(b"\x1b[40;116H\x1b[0mfill" if full else b"\x1b[40;114H\x1b[0mcenter")
+                        else:
+                            self.assertNotIn(b"center", output)
+                        self.assertEqual(b"\x1b[39;1H" in output, full)
+                        self.assertIn("█".encode(), output)
+                    output.clear()
+                    os.write(master, b"b")
+                    read_until("off · center".encode())
+                    output.clear()
+                    os.write(master, b"f")
+                    read_until("off · fill".encode())
+                    start = time.monotonic()
+                    output.clear()
+                    read_until(b"\x1b[40;117H\x1b[0moff")
+                    self.assertGreaterEqual(time.monotonic() - start, 2.8)
+                    self.assertLess(time.monotonic() - start, 4.5)
+                elif background == "tron":
                     read_until("◆".encode())
                     output.clear()
                     # A full repaint marks the next resource sample.

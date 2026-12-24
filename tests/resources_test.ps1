@@ -36,7 +36,7 @@ foreach ($case in @(
     @{ Resource = 'SWAP'; Expected = 'C20% R40% S40% D50%' }
     @{ Resource = 'DISK'; Expected = 'C20% R40% S5% D98%' }
 )) {
-    $demo = (yafp-demo-resources $case.Resource 6>&1 | ForEach-Object { "$_" }) -join "`n"
+    $demo = (Show-YafpDemoResources $case.Resource 6>&1 | ForEach-Object { "$_" }) -join "`n"
     $iconColors = [regex]::Matches($demo, '\x1b\[(97|93|91)m') | ForEach-Object { $_.Groups[1].Value }
     $text = Get-ResourceDemoBody -Text $demo
     $expectedGroups += $text
@@ -44,7 +44,7 @@ foreach ($case in @(
         throw "Incorrect demo output: $($case.Resource)"
     }
 }
-$demoAll = (yafp-demo-resources ALL 6>&1 | ForEach-Object { "$_" }) -join "`n"
+$demoAll = (Show-YafpDemoResources ALL 6>&1 | ForEach-Object { "$_" }) -join "`n"
 $allText = Get-ResourceDemoBody -Text $demoAll
 $allColors = [regex]::Matches($demoAll, '\x1b\[(97|93|91)m') | ForEach-Object { $_.Groups[1].Value }
 if ($allText -ne ($expectedGroups -join "`n`n") -or ($allColors -join ',') -ne ('97,93,91,' * 4).TrimEnd(',')) {
@@ -285,7 +285,7 @@ try {
         )) {
             $script:YafpResourceSample.SwapUsed = $case.SwapUsed
             $script:YafpResourceSample.Cpu = $case.Cpu
-            $out = (@(& 'yafp-resources' 6>&1) | ForEach-Object { "$_" }) -join "`n"
+            $out = (@(Show-YafpResources 6>&1) | ForEach-Object { "$_" }) -join "`n"
             if ($out -match '|Start-Process|Stop-Process') { throw 'Resource report showed termination commands' }
             if (($out -replace '\x1b\[[0-?]*[ -/]*[@-~]', '') -notmatch '(?s)│ + yafp-resources +│\r?\n├─+┤.*\S │(?:\r?\n|$)') {
                 throw 'Resource frame omitted its title or did not fit its longest row'
@@ -306,7 +306,7 @@ try {
                 }
             }
         }
-        $out = (@(& 'yafp-resources-fix' 6>&1) | ForEach-Object { "$_" }) -join "`n"
+        $out = (@(Show-YafpResourcesFix 6>&1) | ForEach-Object { "$_" }) -join "`n"
         if (-not $out.Contains("$([char]27)[91m")) { throw 'Fix report omitted the red skull' }
         $plain = $out -replace '\x1b\[[0-?]*[ -/]*[@-~]', ''
         if ($plain -notmatch '(?s)│ + yafp-resources-fix +│\r?\n├─+┤.*\S │(?:\r?\n|$)') {

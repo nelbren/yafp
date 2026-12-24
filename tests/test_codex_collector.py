@@ -83,6 +83,20 @@ class CodexCollectorTests(unittest.TestCase):
         with patch.object(collector.shutil, "which", return_value=None):
             self.assertEqual(collector.probe(), ("missing-cli", [None, None], None))
 
+    def test_report_labels_follow_duration_not_slot(self):
+        for limits, expected in [
+            ({"primary": {"usedPercent": 80, "windowDurationMins": 10080}}, "20 20 - - - 20"),
+            ({"primary": {"usedPercent": 80, "windowDurationMins": 10080},
+              "secondary": {"usedPercent": 100, "windowDurationMins": 300}}, "0 20 0 - 0 20"),
+            ({"primary": {"usedPercent": 30, "windowDurationMins": 60}}, "70 70 - -"),
+        ]:
+            with self.subTest(limits=limits):
+                self.fixture.write_text(json.dumps({"result": {"rateLimits": limits}}))
+                sample = self.directory / "sample"
+                subprocess.run([sys.executable, str(ROOT / "scripts/unix/codex/collect.py"),
+                                str(sample), "17"], check=True, timeout=5)
+                self.assertEqual(sample.read_text(), f"17 ok {expected}\n")
+
     def test_timeout_and_atomic_private_cache(self):
         begin = time.monotonic()
         self.assertEqual(self.probe({"delay": 4}, timeout=.2), ("timeout", [None, None], None))

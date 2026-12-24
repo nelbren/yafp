@@ -203,6 +203,10 @@ try {
         'yafp-ack command'
     Assert-Equal Show-YafpDemo (Get-Alias yafp-demo).Definition `
         'yafp-demo command'
+    Assert-Equal Show-YafpCodex (Get-Alias yafp-codex).Definition 'yafp-codex command'
+    Assert-Equal Show-YafpDemoResources (Get-Alias yafp-demo-resources).Definition 'yafp-demo-resources command'
+    Assert-Equal Show-YafpResources (Get-Alias yafp-resources).Definition 'yafp-resources command'
+    Assert-Equal Show-YafpResourcesFix (Get-Alias yafp-resources-fix).Definition 'yafp-resources-fix command'
     Assert-Equal Show-YafpHelp (Get-Alias yafp-help).Definition `
         'yafp-help command'
     Assert-Equal Show-YafpStats (Get-Alias yafp-stats).Definition `
@@ -287,12 +291,12 @@ try {
     }
     & {
         function Show-YafpScreen { param([string]$View) $View }
-        Assert-Equal 'themes' (yafp-screen-themes) 'Screen themes shortcut'
-        Assert-Equal 'codex' (yafp-screen-codex) 'Codex screen shortcut'
-        Assert-Equal 'git' (yafp-screen-git) 'Git screen shortcut'
-        Assert-Equal 'resources' (yafp-screen-resources) 'Resources screen shortcut'
+        foreach ($view in 'themes', 'codex', 'git', 'resources') {
+            $shortcut = Get-Alias -Name "yafp-screen-$view"
+            Assert-Equal $view (& $shortcut) "$view screen shortcut"
+        }
     }
-    yafp-help 6>$null
+    Show-YafpHelp 6>$null
     $helpText = ($script:helpWrites | ForEach-Object {
         $_.Text
         if (-not $_.NoNewline) { "`n" }
@@ -312,7 +316,7 @@ try {
     foreach ($darkColors in 0, 1) {
         $global:YAFP_DARKC = $darkColors
         $script:helpWrites.Clear()
-        yafp-msgs 6>$null
+        Show-YafpMessages 6>$null
         $expectedMessages = @(Get-Content -LiteralPath (
             Join-Path $rootDir 'tests/prompt_messages.txt'
         ))
@@ -371,7 +375,7 @@ try {
             NoNewline = [bool]$NoNewline
         })
     }
-    yafp-stats 6>$null
+    Show-YafpStats 6>$null
     $expectedStatsWrites = @(
         [pscustomobject]@{ Text = ' Succeeded: 1 (050%)'; Color = 'Green' }
         [pscustomobject]@{ Text = ' Failed:    1 (050%)'; Color = 'Red' }
@@ -390,7 +394,7 @@ try {
     $script:YafpCommandsSucceeded = 0
     $script:YafpCommandsFailed = 0
     $script:statsWrites.Clear()
-    yafp-stats 6>$null
+    Show-YafpStats 6>$null
     Assert-Equal ' Succeeded: 0 (000%)' $script:statsWrites[0].Text `
         'empty succeeded percentage'
     Assert-Equal ' Failed:    0 (000%)' $script:statsWrites[1].Text `
@@ -401,7 +405,7 @@ try {
     $script:YafpCommandsSucceeded = 11
     $script:YafpCommandsFailed = 2
     $script:statsWrites.Clear()
-    yafp-stats 6>$null
+    Show-YafpStats 6>$null
     Assert-Equal ' Succeeded: 11 (085%)' $script:statsWrites[0].Text `
         'aligned succeeded count'
     Assert-Equal ' Failed:     2 (015%)' $script:statsWrites[1].Text `

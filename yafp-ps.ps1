@@ -1,6 +1,6 @@
 # Yet Another Fancy Prompt for PowerShell
 #
-# v0.7.0 - 2026-12-16 - nelbren@nelbren.com
+# v0.9.0 - 2026-12-24 - nelbren@nelbren.com
 #
 # Provides a themed prompt with Git and Python virtual environment information.
 
@@ -73,8 +73,14 @@ if (-not (Get-Variable YafpRemoteConnectivityState -Scope Script `
 }
 
 . (Join-Path $script:YafpRoot 'scripts/windows/resources/context.ps1')
+if (Test-Path (Join-Path $script:YafpRoot 'scripts/windows/ai/render.ps1')) {
+    . (Join-Path $script:YafpRoot 'scripts/windows/ai/render.ps1')
+}
 if (Test-Path (Join-Path $script:YafpRoot 'scripts/windows/codex/context.ps1')) {
     . (Join-Path $script:YafpRoot 'scripts/windows/codex/context.ps1')
+}
+if (Test-Path (Join-Path $script:YafpRoot 'scripts/windows/antigravity/context.ps1')) {
+    . (Join-Path $script:YafpRoot 'scripts/windows/antigravity/context.ps1')
 }
 if (Test-Path (Join-Path $script:YafpRoot 'scripts/windows/update/context.ps1')) {
     . (Join-Path $script:YafpRoot 'scripts/windows/update/context.ps1')
@@ -798,7 +804,7 @@ function Get-YafpRemoteContext {
         $remoteContext.State -in @('current', 'ahead', 'behind', 'diverged')) {
         $announceConnection = `
             $script:YafpRemoteConnectivityState -ne 'online'
-        if ($announceConnection) { $script:YafpCodexAttempt = $null }
+        if ($announceConnection) { $script:YafpCodexAttempt = $null; $script:YafpAntigravityAttempt = $null }
         $script:YafpRemoteConnectivityState = 'online'
         $script:YafpRemoteOfflineAcknowledged = $false
     }
@@ -1295,6 +1301,9 @@ function Install-YafpExitEvent {
     $null = Register-EngineEvent -SourceIdentifier PowerShell.Exiting -Action {
         if (Get-Command Stop-YafpCodexWorker -ErrorAction Ignore) {
             Stop-YafpCodexWorker
+        }
+        if (Get-Command Stop-YafpAntigravityWorker -ErrorAction Ignore) {
+            Stop-YafpAntigravityWorker
         }
         if ($global:YAFP_STATS_ON_EXIT -eq 1) {
             Show-YafpStats -DirectConsole
@@ -1869,8 +1878,25 @@ function global:Show-YafpScreen {
         'PSAvoidUsingWriteHost', '',
         Justification = 'The interactive screen writes terminal control sequences directly to an already validated console.'
     )]
-    param([ValidateSet('all', 'resources', 'codex', 'git', 'themes')][string]$View = 'all')
-    if ($args.Count -gt 0) { throw 'Usage: yafp-screen [resources|codex|git|themes]' }
+    param([string]$View)
+    $options = @($args)
+    if ($View) { $options = @($View) + $options }
+    $View = ''
+    $layout = ''
+    foreach ($option in $options) {
+        if (!$layout -and $option -in '--fill', '--center') {
+            $layout = $option.Substring(2).ToLowerInvariant()
+        } elseif (!$View -and $option -in 'all', 'resources', 'ia', 'codex', 'antigravity', 'git', 'themes') {
+            $View = $option.ToLowerInvariant()
+        } else {
+            throw 'Usage: yafp-screen [all|resources|ia|codex|antigravity|git|themes] [--fill|--center]'
+        }
+    }
+    if (!$View) { $View = 'all' }
+    if (!$layout) {
+        $configuredLayout = Get-Variable YAFP_SCREEN_LAYOUT -Scope Global -ValueOnly -ErrorAction Ignore
+        $layout = if (($configuredLayout ?? $env:YAFP_SCREEN_LAYOUT) -eq 'fill') { 'fill' } else { 'center' }
+    }
     if ($View -ne 'themes' -and ([Console]::IsInputRedirected -or [Console]::IsOutputRedirected)) {
         Write-Error 'yafp-screen requires an interactive terminal.' -ErrorAction Continue
         return
@@ -1908,17 +1934,27 @@ function global:Show-YafpScreen {
     $matrixText = Get-Variable YAFP_SCREEN_MATRIX_TEXT -Scope Global -ValueOnly -ErrorAction Ignore
     $backgroundSeed = Get-Random
     $sampleNumber = 0
+    $layoutUntil = 'off'
     $showBackground = $false
     $sweepState = ':0'
     $step = 0
     $oldColors = [Console]::ForegroundColor
     try {
         $Host.UI.Write("`e7`e[?1049h`e[?25l")
-        while ($true) {
-            $arguments = @($renderer, '--view', $View, '--columns', [Console]::WindowWidth,
+        :refreshScreen while ($true) {
+            $arguments = @($renderer, '--view', $View, "--$layout", '--columns', [Console]::WindowWidth,
                 '--lines', [Console]::WindowHeight)
+            if ($View -in 'all', 'ia', 'antigravity') {
+                $agyQuota = Get-YafpAntigravityContext
+                if ($null -ne $agyQuota) {
+                    foreach ($part in $agyQuota.Segments) {
+                        $shade = switch ($part.Foreground) { Green { 92 }; Yellow { 93 }; Red { 91 }; default { 90 } }
+                        $arguments += @('--antigravity', $part.Text, "$shade")
+                    }
+                }
+            }
             $codexColor = '90'
-            if ($View -in 'all', 'codex') {
+            if ($View -in 'all', 'ia', 'codex') {
                 $codex = Get-YafpCodexContext
                 $codexText = '֍OFF'
                 if ($null -ne $codex) {
@@ -1948,6 +1984,7 @@ function global:Show-YafpScreen {
             $arguments += "--matrix-text=$matrixText"
             $arguments += "--matrix-speed=$matrixSpeed"
             $arguments += @('--background-seed', $backgroundSeed, '--background-turn', [Math]::Floor($sampleNumber / 15))
+            if ($layoutUntil -ne 'off') { $arguments += @('--layout-until', $layoutUntil) }
             if ($showBackground) { $arguments += '--show-background' }
             $sampleNumber++
             $batch = & $python.Source @arguments --frames json "--shine=$shine" --step $step "--sweep-state=$sweepState"
@@ -1959,6 +1996,10 @@ function global:Show-YafpScreen {
                 $sweepState = $frames[0]
                 $frames = @($frames[1..($frames.Count - 1)])
             }
+            if ($layoutUntil -ne 'off') {
+                $layoutUntil = $frames[0]
+                $frames = @($frames[1..($frames.Count - 1)])
+            }
             $wait = [Diagnostics.Stopwatch]::StartNew()
             $deadline = 0
             foreach ($frame in $frames) {
@@ -1968,6 +2009,11 @@ function global:Show-YafpScreen {
                 do {
                     while ([Console]::KeyAvailable) {
                         $key = [Console]::ReadKey($true)
+                        if ($key.KeyChar -in @('f', 'F')) {
+                            $layout = if ($layout -eq 'fill') { 'center' } else { 'fill' }
+                            $layoutUntil = '0'
+                            continue refreshScreen
+                        }
                         if ($key.KeyChar -in @('b', 'B')) { $showBackground = -not $showBackground }
                         if ($key.KeyChar -in @('q', 'Q', [char]27, [char]3) -or
                             $key.Key -in @('Q', 'Escape')) { return }
@@ -1983,8 +2029,15 @@ function global:Show-YafpScreen {
     }
 }
 
+function global:Show-YafpScreenIA {
+    Show-YafpScreen -View ia @args
+}
+
 function global:Show-YafpScreenCodex {
     Show-YafpScreen -View codex @args
+}
+function global:Show-YafpScreenAntigravity {
+    Show-YafpScreen -View antigravity @args
 }
 
 function global:Show-YafpScreenGit {
@@ -2008,12 +2061,16 @@ Set-Alias -Name yafp-reload -Value Invoke-YafpReload -Scope Global -Force
 Set-Alias -Name yafp-help -Value Show-YafpHelp -Scope Global -Force
 Set-Alias -Name yafp-stats -Value Show-YafpStats -Scope Global -Force
 Set-Alias -Name yafp-msgs -Value Show-YafpMessages -Scope Global -Force
+Set-Alias -Name yafp-ia -Value Show-YafpIA -Scope Global -Force
 Set-Alias -Name yafp-codex -Value Show-YafpCodex -Scope Global -Force
+Set-Alias -Name yafp-antigravity -Value Show-YafpAntigravity -Scope Global -Force
 Set-Alias -Name yafp-resources -Value Show-YafpResources -Scope Global -Force
 Set-Alias -Name yafp-resources-fix -Value Show-YafpResourcesFix -Scope Global -Force
 Set-Alias -Name yafp-demo-resources -Value Show-YafpDemoResources -Scope Global -Force
 Set-Alias -Name yafp-screen -Value Show-YafpScreen -Scope Global -Force
+Set-Alias -Name yafp-screen-ia -Value Show-YafpScreenIA -Scope Global -Force
 Set-Alias -Name yafp-screen-codex -Value Show-YafpScreenCodex -Scope Global -Force
+Set-Alias -Name yafp-screen-antigravity -Value Show-YafpScreenAntigravity -Scope Global -Force
 Set-Alias -Name yafp-screen-themes -Value Show-YafpScreenThemes -Scope Global -Force
 Set-Alias -Name yafp-screen-git -Value Show-YafpScreenGit -Scope Global -Force
 Set-Alias -Name yafp-screen-resources -Value Show-YafpScreenResources -Scope Global -Force
@@ -2082,6 +2139,7 @@ function prompt {
     $venvContext = Get-YafpVenvContext
     $resourceContext = Get-YafpResourceContext
     $codexContext = if (Get-Command Get-YafpCodexContext -ErrorAction Ignore) { Get-YafpCodexContext } else { $null }
+    $antigravityContext = if (Get-Command Get-YafpAntigravityContext -ErrorAction Ignore) { Get-YafpAntigravityContext } else { $null }
     if ($developmentEnabled) {
         $venvTimer.Stop()
         $totalTimer.Stop()
@@ -2126,6 +2184,7 @@ function prompt {
         Venv = $venvContext
         Resources = $resourceContext
         Codex = $codexContext
+        Antigravity = $antigravityContext
         Development = $development
     }
 

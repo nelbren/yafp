@@ -14,7 +14,7 @@ import threading
 import time
 
 
-def remaining_windows(result):
+def remaining_windows(result, by_duration=None):
     """Prefer the Codex bucket; never substitute an unrelated model bucket."""
     buckets = result.get("rateLimitsByLimitId")
     limits = buckets.get("codex") if isinstance(buckets, dict) and "codex" in buckets else result.get("rateLimits")
@@ -27,6 +27,10 @@ def remaining_windows(result):
         valid = (isinstance(used, (int, float)) and not isinstance(used, bool)
                  and math.isfinite(used) and 0 <= used <= 100)
         values.append(math.floor(100 - used) if valid else None)
+        if valid and by_duration is not None:
+            minutes = window.get("windowDurationMins")
+            if type(minutes) is int and minutes in (300, 10080):
+                by_duration.setdefault(minutes, values[-1])
         reset = window.get("resetsAt") if isinstance(window, dict) else None
         resets.append(reset if valid and isinstance(reset, int) and not isinstance(reset, bool)
                       and 0 < reset <= 9999999999 else None)
@@ -40,7 +44,7 @@ class ProbeFailure(OSError):
     """A fixed diagnostic code, never a server-provided message."""
 
 
-def probe(timeout=10, report=None):
+def probe(timeout=10, report=None, by_duration=None):
     started = time.monotonic()
     stage, reason = "locate-cli", "in-progress"
     process = None
@@ -117,7 +121,7 @@ def probe(timeout=10, report=None):
             return "unsupported-auth", [None, None], None
         result = request(3, "account/rateLimits/read")
         progress("parse-limits")
-        values, reset = remaining_windows(result)
+        values, reset = remaining_windows(result, by_duration)
         reason = "ok" if any(value is not None for value in values) else "no-valid-limits"
         return ("ok" if reason == "ok" else "unavailable"), values, reset
     except TimeoutError:
@@ -194,11 +198,14 @@ def main():
         except OSError:
             pass
 
-    status, windows, reset = probe(report=report)
+    by_duration = {}
+    status, windows, reset = probe(report=report, by_duration=by_duration)
     available = [value for value in windows if value is not None]
     # Convert epoch time once in the worker so renderers need no date process.
     deadline = max(0, checked + reset - started_at) if reset is not None else None
     values = [min(available) if available else None, *windows, deadline]
+    if by_duration:
+        values.extend(by_duration.get(minutes) for minutes in (300, 10080))
     fields = " ".join("-" if value is None else str(value) for value in values)
     temporary = target.with_name(target.name + ".tmp")
     try:

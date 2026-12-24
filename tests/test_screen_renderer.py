@@ -20,6 +20,204 @@ SPEC.loader.exec_module(RENDER)
 
 
 class ScreenRendererTests(unittest.TestCase):
+    def test_corner_label_combines_background_and_layout_without_wrapping(self):
+        size = os.terminal_size((80, 24))
+        self.assertEqual(RENDER.corner_label(size), "")
+        self.assertEqual(RENDER.corner_label(size, "tron"), "\x1b[24;76H\x1b[0mtron")
+        self.assertEqual(RENDER.corner_label(size, "tron", "fill"), "\x1b[24;69H\x1b[0mtron · fill")
+        self.assertEqual(RENDER.corner_label(os.terminal_size((7, 3)), "tron", "center"),
+                         "\x1b[3;1H\x1b[0mcenter")
+        self.assertEqual(RENDER.corner_label(os.terminal_size((1, 3)), "", "fill"), "")
+
+    def test_layout_expires_independently_of_background_and_animation(self):
+        size = os.terminal_size((80, 24))
+        for name in ("", "tron"):
+            for count in (1, 10):
+                frames = ["frame"] * count
+                deadline = RENDER.timed_layout(frames, size, name, "center", 0, 10)
+                self.assertEqual(float(deadline), 13)
+                self.assertTrue(frames[0].endswith("center"))
+                frames = ["frame"] * count
+                self.assertEqual(RENDER.timed_layout(frames, size, name, "fill", 13, 12.5), "off")
+                self.assertTrue(frames[0].endswith("fill"))
+                self.assertEqual(frames[5].split("\x1b[2K")[-1], RENDER.corner_label(size, name))
+                frames = ["frame"]
+                self.assertEqual(RENDER.timed_layout(frames, size, name, "fill", 13, 13), "off")
+                self.assertEqual(frames, ["frame" + RENDER.corner_label(size, name)])
+
+    def test_layout_modes_across_views(self):
+        from argparse import Namespace
+        args = Namespace(codex="֍20%", antigravity=[("✦80%", "92")],
+                         resources=["⣀", "⣶", "⡀", "⣷"])
+        with patch.object(RENDER, "git_sample", return_value=(12, 1, 0, 0, 0, 0)):
+            for view in ("all", "ia", "codex", "antigravity", "resources", "git"):
+                args.view = view
+                for cols, lines in ((680, 24), (90, 66), (18, 4)):
+                    with self.subTest(view=view, cols=cols):
+                        size = os.terminal_size((cols, lines))
+                        args.layout = "center"
+                        centered = RENDER.sample_art(args, size, (None,) * 5)
+                        args.layout = "fill"
+                        expanded = RENDER.sample_art(args, size, (None,) * 5)
+                        for art in (centered, expanded):
+                            self.assertLess(len(art), lines)
+                            self.assertLess(max(map(len, art)), cols)
+                        if cols == 680:
+                            self.assertTrue(any(row.startswith("█") for row in expanded))
+                            self.assertLess(max(map(len, centered)), cols - 1)
+                            left = min(len(r) - len(r.lstrip()) for r in centered if r.strip())
+                            self.assertLessEqual(abs(left - (cols - max(map(len, centered)))), 2)
+                        if lines == 66:
+                            self.assertTrue(centered[0] == "" and expanded[0] != "")
+
+    def test_layout_option_overrides_environment(self):
+        command = [sys.executable, SPEC.origin, "--view", "resources", "--plain",
+                   "--columns", "90", "--lines", "60"]
+
+        def render(setting, *flags):
+            env = {**os.environ, "NO_COLOR": "", "PYTHONIOENCODING": "utf-8", "YAFP_SCREEN_LAYOUT": setting}
+            return subprocess.check_output(command + list(flags), env=env)
+
+        center = render("center")
+        fill = render("fill")
+        self.assertNotEqual(center, fill)
+        self.assertEqual(render("invalid"), center)
+        self.assertEqual(render("fill", "--center"), center)
+        self.assertEqual(render("center", "--fill"), fill)
+
+    def test_dashboard_fills_each_row_and_resizes(self):
+        from argparse import Namespace
+        args = Namespace(layout="fill", view="all", codex="֍⣀3d1h",
+                         resources=["⣀", "▦⣦", "⡀", "⣶"])
+        for groups in ([], [("✦⣿4h57m", "92")], [("✦80%", "92"), ("🤖25%", "93")]):
+            args.antigravity = groups
+            for sample in (None, (129, 0, 0, 0, 0, 0), (129, 38, 8, 1, 0, 0)):
+                count = 2 + bool(groups) + (sample is not None)
+                for cols, lines in ((80, 24), (160, 50), (1024, 136), (80, 24)):
+                    with self.subTest(cols=cols, groups=groups, sample=sample):
+                        with patch.object(RENDER, "git_sample", return_value=sample) as git:
+                            art = RENDER.sample_art(args, os.terminal_size((cols, lines)), (None,) * 5)
+                        git.assert_called_once_with()
+                        self.assertEqual(len(art), lines - 1)
+                        for i in range(count):
+                            band = art[i * lines // count:(i + 1) * lines // count - 1]
+                            self.assertEqual(max(map(len, band)), cols - 1)
+                            self.assertTrue(any(row.startswith("█") for row in band))
+                            self.assertNotIn("\033", "".join(band))
+                            if i:
+                                self.assertEqual(art[i * lines // count - 1], "")
+
+    def test_ia_only_uses_quota_panels(self):
+        from argparse import Namespace
+        args = Namespace(view="ia", codex="֍20%", antigravity=[("✦80%", "92"), ("🤖35%", "93")])
+        with patch.object(RENDER, "git_sample", side_effect=AssertionError):
+            for cols, lines in ((24, 4), (80, 24), (512, 68), (1024, 136)):
+                rows = RENDER.sample_art(args, os.terminal_size((cols, lines)), (91,) * 5)
+                text = "\n".join(rows)
+                self.assertLess(len(rows), lines)
+                self.assertTrue(all(len(re.sub(r"\033\[[0-9;]*m", "", row)) < cols for row in rows))
+                self.assertLess(text.index("\033[91m"), text.index("\033[92m"))
+                self.assertIn("\033[93m", text)
+                if lines == 4:
+                    for label in ("Codex 20%", "Gemini 80%", "Claude/GPT 35%"):
+                        self.assertIn(label, text)
+                else:
+                    self.assertIn("█", text)
+                    self.assertNotIn("Gemini", text)
+            args.codex = "֍OFF"
+            args.antigravity = []
+            rows = RENDER.sample_art(args, os.terminal_size((80, 24)), (None,) * 5)
+            self.assertEqual([row.strip() for row in rows if row.strip()], ["Codex OFF", "Antigravity OFF"])
+            self.assertEqual(RENDER.MATRIX_WORDS["ia"], ("CODEX", "ANTIGRAVITY"))
+
+    def test_ia_uses_equal_full_width_rows_after_resize(self):
+        groups = [("✦⣿4h57m", "92"), ("🤖35%", "93")]
+        for cols, lines in ((1024, 136), (80, 24), (160, 50), (512, 68)):
+            for count in (1, 2):
+                with self.subTest(cols=cols, lines=lines, groups=count):
+                    rows = RENDER.compose_ia("֍⣀3d1h", groups[:count], cols, lines, (None,) * 5)
+                    bands = "\n".join(rows).strip("\n").split("\n\n")
+                    self.assertEqual(len(bands), count + 1)
+                    for band in bands:
+                        self.assertEqual(len(band.splitlines()), lines // (count + 1) - 1)
+                        self.assertEqual(max(map(len, band.splitlines())), cols - 1)
+                        self.assertEqual(set(band) - set("\n "), {"█"})
+                    self.assertLess(len(rows), lines)
+
+    def test_ia_switches_to_text_together(self):
+        rows = RENDER.compose_ia("֍20%", [("✦100% 4h57m", "92")], 32, 24, (None,) * 5)
+        self.assertEqual([row.strip() for row in rows if row.strip()],
+                         ["Codex 20%", "Gemini 100% 4h57m"])
+
+    def test_antigravity_dashboard_and_dedicated_layout(self):
+        from argparse import Namespace
+        args = Namespace(view="all", codex="֍75%", resources=["OFF"] * 4,
+                         antigravity=[("✦80% 1h2m", "92"), ("🤖20%", "91")])
+        colors = (93, 90, 90, 90, 90)
+        with patch.object(RENDER, "git_sample", return_value=None):
+            art = RENDER.sample_art(args, os.terminal_size((110, 24)), colors)
+            start = next(i for i, row in enumerate(art) if "█" in row)
+            for row in art[start:start + 5]:
+                self.assertIn("\033[92m", row)
+                self.assertIn("\033[91m", row)
+                self.assertIn("█", row)
+            self.assertIn("\033[93m", "".join(art[start + 5:]))
+            for view in ("all", "antigravity"):
+                args.view = view
+                for cols, lines in ((24, 4), (40, 16), (110, 24), (160, 50)):
+                    rows = RENDER.sample_art(args, os.terminal_size((cols, lines)), (None,) * 5)
+                    self.assertLess(len(rows), lines)
+                    self.assertTrue(all(len(row) < cols for row in rows))
+                    self.assertNotIn("\033", "".join(rows))
+                    text = "".join(rows)
+                    if cols >= 110:
+                        self.assertIn("█", text)
+                        for caption in ("Antigravity", "Gemini", "Claude/GPT", "1h2m"):
+                            self.assertNotIn(caption, text)
+                    else:
+                        self.assertIn("Gemini 80% 1h2m", text)
+                        self.assertIn("Claude/GPT 20%", text)
+        args.antigravity = []
+        with patch.object(RENDER, "git_sample", side_effect=AssertionError):
+            rows = RENDER.sample_art(args, os.terminal_size((80, 24)), colors)
+            self.assertIn("Antigravity OFF", "".join(rows))
+            self.assertIn("YAFP_ANTIGRAVITY_CHECK_INTERVAL", "".join(rows))
+
+    def test_antigravity_fullscreen_scales_with_terminal(self):
+        from argparse import Namespace
+        args = Namespace(layout="fill", view="antigravity", antigravity=[("✦⣿4h2m", "92")])
+        for cols, lines in ((1024, 136), (512, 68), (1024, 136)):
+            art = RENDER.sample_art(args, os.terminal_size((cols, lines)), (None,) * 5)
+            ink = [row for row in art if row.strip()]
+            width = max(len(row.strip()) for row in ink)
+            self.assertGreater(width, cols * .90)
+            self.assertGreater(len(ink), lines * .70)
+            self.assertLessEqual(abs(2 * art.index(ink[0]) + len(ink) - lines), 1)
+            self.assertLess(max(map(len, art)), cols)
+            self.assertLess(len(art), lines)
+            self.assertNotIn("Gemini", "".join(art))
+
+    def test_antigravity_two_groups_choose_larger_layout(self):
+        groups = [("✦⣿4h2m", "92"), ("🤖20%", "91")]
+        for cols, lines, stacked in ((512, 40, False), (256, 80, True)):
+            rows = RENDER.antigravity_panel(groups, cols, lines - 1, True, fullscreen=True)
+            self.assertEqual("" in rows, stacked)
+            self.assertIn("\033[92m", "".join(rows))
+            self.assertIn("\033[91m", "".join(rows))
+            self.assertLess(len(rows), lines)
+            for row in rows:
+                self.assertLess(len(re.sub(r"\033\[[0-9;]*m", "", row)), cols)
+
+    def test_antigravity_countdown_without_caption(self):
+        groups = [("✦⣿4h59m", "92")]
+        pixels = RENDER.tile("⣿4h59m", "Gemini")
+        cols = len(pixels[0]) + 1
+        self.assertEqual(RENDER.antigravity_panel(groups, cols, 5, False),
+                         [row.rstrip() for row in pixels])
+        for width, height in ((cols - 1, 5), (cols, 4)):
+            compact = RENDER.antigravity_panel(groups, width, height, False)
+            self.assertEqual(compact[0].strip(), "Antigravity Gemini ⣿4h59m")
+
     def test_live_git_screen_from_a_worktree(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory).resolve()
@@ -95,12 +293,13 @@ class ScreenRendererTests(unittest.TestCase):
             self.assertEqual(screen(subdir, view="all")[-1], " 1  2  2  1")
             self.assertEqual(screen(subdir, view="all", PATH=""), outside)
             output = subprocess.check_output(
-                [sys.executable, SPEC.origin, "--plain", "--columns", "100", "--lines", "24"],
+                [sys.executable, SPEC.origin, "--plain", "--fill", "--columns", "100", "--lines", "24"],
                 cwd=subdir, env=env, text=True,
             )
-            band = RENDER.join_tiles([(RENDER.tile(text), None)
-                                      for text in ("1", "2", "2", "1")])
-            self.assertEqual(output.splitlines()[-5:], RENDER.draw(band, 100))
+            footer = output.splitlines()[-7:]
+            self.assertEqual(max(map(len, footer)), 99)
+            self.assertEqual(footer, RENDER.dashboard_band(
+                [(RENDER.tile(text), None) for text in ("1", "2", "2", "1")], 99, 7))
             self.assertEqual(screen(PATH=""), [" ✕"])
 
     def test_git_file_counters_match_prompt_colors(self):
@@ -127,9 +326,9 @@ class ScreenRendererTests(unittest.TestCase):
             self.assertLessEqual(abs(min(ys) - (lines - 1 - max(ys))), 1)
         art = RENDER.compose_git((246, 0, 12, 0, 0, 0), 80, 24, False)
         self.assertIn("█", "".join(art))
-        self.assertEqual(art[-5:], RENDER.draw(RENDER.join_tiles([(RENDER.tile("12"), None)]), 80, 2))
+        self.assertEqual(art[-11:], RENDER.dashboard_band([(RENDER.tile("12"), None)], 79, 11))
         modified = RENDER.compose_git((126, 12, 0, 0, 0, 0), 80, 24, False)
-        self.assertEqual(modified[-5:], RENDER.draw(RENDER.join_tiles([(RENDER.tile("12"), None)]), 80, 2))
+        self.assertEqual(modified[-11:], RENDER.dashboard_band([(RENDER.tile("12"), None)], 79, 11))
         compact = RENDER.compose_git((126, 12, 0, 0, 0, 0), 40, 4, False)
         self.assertEqual(compact[-1].strip(), "12")
         self.assertNotIn("", "".join(art))
@@ -148,11 +347,14 @@ class ScreenRendererTests(unittest.TestCase):
                     with self.subTest(view=view, name=name):
                         frames = RENDER.scene_frames(name, art, base, 120, 32, 85, view)
                         self.assertEqual(len(frames), 10)
-                        scenes.add(frames[0])
+                        scenes.add(tuple(frames))
+                        # Full-window glyphs can obscure a scene for part of its cycle.
+                        self.assertTrue(any("H" in frame[len(fg):] for fg, frame in zip(base, frames)))
                         for foreground, frame in zip(base, frames):
                             self.assertTrue(frame.startswith(foreground))
                             updates = re.findall(r"\x1b\[(\d+);(\d+)H", frame[len(foreground):])
-                            self.assertTrue(updates)
+                            if view != "resources":
+                                self.assertTrue(updates)
                             for row, col in updates:
                                 pos = int(row), int(col)
                                 self.assertNotIn(pos, protected)
@@ -502,12 +704,11 @@ class ScreenRendererTests(unittest.TestCase):
 
     def test_resource_label_does_not_shift_its_level(self):
         values = ("⣀", "⣶", "⡀", "⣷")
-        art = RENDER.compose("resources", "", values, 60, 6)
+        art = RENDER.compose("resources", "", values, 49, 6)
         tagged = ("⣀", "R⣶", "⡀", "D⣷")
-        self.assertEqual(art, RENDER.compose("resources", "", tagged, 60, 6))
-        left = (60 - 49) // 2
-        for index, char in enumerate(values):
-            column = left + 13 * index + 8
+        self.assertEqual(art, RENDER.compose("resources", "", tagged, 49, 6))
+        # At native scale SWAP's empty right dot column is part of the gap.
+        for column, char in zip((8, 21, 34, 46), values):
             pixels = tuple(line[column:column + 2].ljust(2) for line in art[1:])
             self.assertEqual(pixels, RENDER.braille(char))
 
@@ -528,6 +729,25 @@ class ScreenRendererTests(unittest.TestCase):
         self.assertTrue(all(len(line) <= 120 for line in wide))
         self.assertTrue(all(len(line) <= 28 for line in narrow))
 
+    def test_dedicated_screens_fill_the_viewport_after_resize(self):
+        for cols, lines in ((80, 24), (1024, 136), (31, 21), (80, 24)):
+            resources = RENDER.compose("resources", "", "⣀⣶⡀⣷", cols, lines)
+            for art, split in (
+                (resources, cols == 31),
+                (RENDER.compose_git(None, cols, lines, False), False),
+                (RENDER.compose_git((0, 0, 0, 0, 0, 0), cols, lines, False), False),
+                (RENDER.compose_git((12, 1, 0, 0, 0, 0), cols, lines, False), True),
+            ):
+                with self.subTest(cols=cols, lines=lines, split=split):
+                    self.assertEqual(len(art), lines - 1)
+                    bands = [art]
+                    if split:
+                        gap = art.index("")
+                        bands = [art[:gap], art[gap + 1:]]
+                    for band in bands:
+                        self.assertEqual(max(map(len, band)), cols - 1)
+                        self.assertTrue(any(row.startswith("█") for row in band))
+
     def test_resource_pairs_change_rows_at_terminal_width_threshold(self):
         values = ("⣀", "▦⣶", "⡀", "⣷")
         wide = RENDER.compose("resources", "", values, 240, 6)
@@ -542,9 +762,11 @@ class ScreenRendererTests(unittest.TestCase):
         values = ("⣀", "⣶", "⣄", "⣷")
         colors = (None, "92", "93", "91", "90")
         art = RENDER.compose("resources", "", values, 160, 24, colors)
-        self.assertEqual(art[:7], [""] * 7)
-        self.assertEqual(len(art), 16)
-        self.assertEqual(re.findall(r"\x1b\[(9[0-3])m", art[10]), list(colors[1:]))
+        self.assertEqual(len(art), 23)
+        plain = [re.sub(r"\[\d+m", "", row).rstrip() for row in art]
+        self.assertEqual(plain, RENDER.compose("resources", "", values, 160, 24))
+        self.assertEqual(max(map(len, plain)), 159)
+        self.assertEqual(re.findall(r"\x1b\[(9[0-3])m", art[8]), list(colors[1:]))
         cpu = RENDER.resource_tile("CPU", "⣀")
         self.assertEqual([row[-3:] for row in cpu], ["   "] * 7 + ["█ █", "   "])
 

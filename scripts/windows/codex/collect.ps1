@@ -5,6 +5,7 @@ Set-StrictMode -Off
 $sample = [pscustomobject]@{
     CheckedAt = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds()
     State = 'unavailable'; Remaining = $null; Primary = $null; Secondary = $null; ResetsAt = $null
+    FiveHours = $null; Weekly = $null
     Diagnostic = $null
 }
 $process = $null
@@ -112,6 +113,12 @@ try {
         if (($used -is [long] -or $used -is [int] -or $used -is [double] -or $used -is [decimal]) -and
             -not [double]::IsNaN($used) -and $used -ge 0 -and $used -le 100) {
             $sample.($window[1]) = [int][Math]::Floor(100 - $used)
+            # A weekly-only account can put the weekly limit in primary.
+            $minutes = $limits[$window[0]].windowDurationMins
+            if ($minutes -is [long] -or $minutes -is [int]) {
+                if ($minutes -eq 300 -and $null -eq $sample.FiveHours) { $sample.FiveHours = $sample.($window[1]) }
+                if ($minutes -eq 10080 -and $null -eq $sample.Weekly) { $sample.Weekly = $sample.($window[1]) }
+            }
             $reset = $limits[$window[0]].resetsAt
             if (($reset -is [long] -or $reset -is [int]) -and $reset -gt 0 -and $reset -le 9999999999) {
                 $resetTimes[$window[1]] = [long]$reset

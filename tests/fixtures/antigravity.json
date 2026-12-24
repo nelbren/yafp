@@ -1,0 +1,16 @@
+{
+  "status": "SUCCESS",
+  "response": "PRIVATE",
+  "command": {"name": "usage", "data": {"groups": [
+    {"buckets": [
+      {"id":"gemini-weekly","remaining_fraction":0.29},
+      {"id":"gemini-5h","remaining_fraction":0.29,"reset_time":"2037-01-01T00:00:00Z"}
+    ]},
+    {"buckets": [
+      {"id":"3p-weekly","remaining_fraction":0},
+      {"id":"3p-5h","remaining_fraction":0.72,"reset_time":"2037-01-01T00:00:00Z"},
+      {"id":"other-5h","remaining_fraction":0},
+      {"id":"gemini-5h","remaining_fraction":false}
+    ]}
+  ]}}
+}

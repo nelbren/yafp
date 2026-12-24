@@ -109,6 +109,10 @@ function Get-ConfigurationValues {
         'YAFP_CLOCK',
         'YAFP_OSC133',
         'YAFP_REMOTE_CHECK_INTERVAL',
+        'YAFP_ANTIGRAVITY_CHECK_INTERVAL',
+        'YAFP_ANTIGRAVITY_GROUP',
+        'YAFP_ANTIGRAVITY_PERCENT_AT_OR_BELOW',
+        'YAFP_ANTIGRAVITY_VALUE_STYLE',
         'YAFP_CODEX_CHECK_INTERVAL',
         'YAFP_CODEX_VALUE_STYLE',
         'YAFP_RESOURCE_CHECK_INTERVAL',
@@ -238,7 +242,31 @@ function Test-Configuration {
         Write-DoctorError 'YAFP_CODEX_CHECK_INTERVAL must be an integer from 0 to 86400'
     }
 
+    $agyInterval = $values['YAFP_ANTIGRAVITY_CHECK_INTERVAL']
+    if ($null -eq $agyInterval) { $agyInterval = 0 }
+    if ($agyInterval -is [int] -and $agyInterval -ge 0 -and $agyInterval -le 86400) {
+        Write-DoctorPass "YAFP_ANTIGRAVITY_CHECK_INTERVAL is valid: $agyInterval"
+        if ($agyInterval -gt 0 -and -not (Get-Command agy -CommandType Application -ErrorAction Ignore)) {
+            Write-DoctorWarning 'Antigravity quota unavailable without the Antigravity CLI'
+        }
+    }
+    else {
+        Write-DoctorError 'YAFP_ANTIGRAVITY_CHECK_INTERVAL must be an integer from 0 to 86400'
+    }
+
+    if ($agyInterval -gt 0 -and (Get-Command agy -CommandType Application -ErrorAction Ignore)) {
+        if ((& agy usage --help 2>&1 | Out-String) -notmatch '--json') {
+            Write-DoctorWarning 'Antigravity requires agy usage --json (1.5.22+)'
+        }
+    }
+    $threshold = $values['YAFP_ANTIGRAVITY_PERCENT_AT_OR_BELOW']
+    if ($null -ne $threshold -and "$threshold" -notmatch '^(0|[1-9][0-9]?|100)$') {
+        Write-DoctorError 'YAFP_ANTIGRAVITY_PERCENT_AT_OR_BELOW must be from 0 to 100'
+    }
+
     foreach ($option in @(
+        @{ Name = 'YAFP_ANTIGRAVITY_GROUP'; Allowed = @('gemini', 'third-party', 'all'); Default = 'gemini' }
+        @{ Name = 'YAFP_ANTIGRAVITY_VALUE_STYLE'; Allowed = @('percent', 'symbols'); Default = 'percent' }
         @{ Name = 'YAFP_CODEX_VALUE_STYLE'; Allowed = @('percent', 'symbols'); Default = 'percent' }
         @{ Name = 'YAFP_RESOURCE_LABEL_STYLE'; Allowed = @('letters', 'unicode'); Default = 'letters' }
         @{ Name = 'YAFP_RESOURCE_VALUE_STYLE'; Allowed = @('percent', 'symbols'); Default = 'percent' }

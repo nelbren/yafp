@@ -10,6 +10,7 @@ import re
 import shutil
 import subprocess
 import sys
+import time
 
 # Digits, period, colon, question mark and O from TheGiftOfLife/PixelFont_5x5.iml.
 # Countdown units and status glyphs follow the same five-row grid.
@@ -50,6 +51,8 @@ ICONS = {
     "RAM": "####### #.#.#.# ####### #.#.#.# #######",
     "SWAP": "....#.. ######. ..#.#.. .###### ..#....",
     "DISK": ".#####. #.....# #.....# ####### #.#...#",
+    "Gemini": "...#... ..###.. ####### ..###.. ...#...",
+    "Claude/GPT": "...#... .#####. ##.#.## .#####. ..#.#..",
     "Codex": "..###.. .#...#. #..#### #..#... .##....",
 }
 RESOURCE_ICONS = {
@@ -172,8 +175,12 @@ def tile(text, icon=None):
 
 
 def codex_detail_tiles(text):
+    return quota_detail_tiles(text, bitmap(CODEX_SWIRL))
+
+
+def quota_detail_tiles(text, icon):
     height = 14
-    glyphs = [bitmap(CODEX_SWIRL)]
+    glyphs = [icon]
     for char in text:
         if 0x2800 <= ord(char) <= 0x28FF:
             dots = []
@@ -418,21 +425,19 @@ def pack_git_text(counters, width):
     return footer
 
 
-def compose_git(sample, cols, lines, color):
+def compose_git(sample, cols, lines, color, *, fill=True):
     width, height = cols - 1, lines - 1
     if width < 1 or height < 1:
         return []
     if sample is None:
         grey, red = ("90", "91") if color else (None, None)
         fork = bitmap(GIT_FORK)
-        max_horizontal = width // len(fork[0])
-        vertical = min(height // len(fork), max(1, max_horizontal // 2))
-        if vertical and max_horizontal:
+        if height >= len(fork) and width >= len(fork[0]):
             cross = bitmap("#...# .#.#. ..#.. .#.#. #...#")
-            rows = [((row, grey),) for row in fork[:-len(cross)]]
-            for row, mark in zip(fork[-len(cross):], cross):
-                rows.append(((row[:-len(mark)], grey), (mark, red)))
-            art = draw(rows, cols, min(2 * vertical, max_horizontal), vertical, gap=0)
+            left = [(row[:5], grey) for row in fork]
+            right = [(row[5:], grey) for row in fork[:-len(cross)]]
+            right.extend((mark, red) for mark in cross)
+            art = scale_parts([left, right], width, height, gap=0, fill=fill)
         else:
             row = ((" ", grey), ("✕", red)) if width >= 3 else (("✕", red),)
             art = draw([row], cols, gap=0)
@@ -443,20 +448,20 @@ def compose_git(sample, cols, lines, color):
     digits = str(sample[0])
     title_color = GIT_COMMIT_COLOR if color else None
     tiles = [bitmap(GIT_FORK)] + [bitmap(CODEX_GLYPHS[digit]) for digit in digits]
-    rows = join_tiles([(glyph, title_color) for glyph in tiles])
-    if counters:
-        counter_rows = join_tiles([(tile(text), shade) for text, shade in counters])
-        bands = rows + [()] + counter_rows
-        horizontal = width // max(row_width(row, 2) for row in bands)
-        vertical = min(height // len(bands), max(1, horizontal // 2))
-        if horizontal and vertical:
-            return center_vertically(draw(bands, cols, min(horizontal, 2 * vertical),
-                                          vertical, gap=2), lines)
-    available = height - len(footer) - bool(footer)
-    max_horizontal = width // row_width(rows[0], 2)
-    vertical = min(available // len(rows), max(1, max_horizontal // 2))
-    if vertical > 0 and max_horizontal:
-        art = draw(rows, cols, min(2 * vertical, max_horizontal), vertical, gap=2)
+
+    def commit_band(budget):
+        return (dashboard_band([(glyph, title_color) for glyph in tiles], width, budget, fill=fill)
+                or dashboard_band([(tile(f"{digits}"), title_color)], width, budget, fill=fill))
+
+    if counters and height >= 11:
+        top = max(len(tiles[0]), lines // 2 - 1) if height >= 17 else lines // 2 - 1
+        upper = commit_band(top)
+        lower = dashboard_band([(tile(text), shade) for text, shade in counters],
+                               width, height - top - 1, fill=fill)
+        if upper and lower:
+            return center_vertically(upper + [""] + lower, lines)
+    art = commit_band(height - len(footer) - bool(footer))
+    if art:
         if footer:
             art.append("")
     else:
@@ -468,7 +473,7 @@ def compose_git(sample, cols, lines, color):
     return center_vertically(art, lines)
 
 
-def compose(view, codex, resources, cols, lines=24, colors=(None,) * 5):
+def compose(view, codex, resources, cols, lines=24, colors=(None,) * 5, *, fill=True):
     # Reserve a column against autowrap and a row for the final newline.
     width, height = max(0, cols - 1), max(0, lines - 1)
     if not width or not height:
@@ -498,6 +503,16 @@ def compose(view, codex, resources, cols, lines=24, colors=(None,) * 5):
         detail = [(resource_tile(name, value), color) for name, value, color in resource_values]
         for start in (4, 2):
             for parts in (detail, basic):
+                if view == "resources":
+                    budget = lines // 2 - 1 if start == 2 else height
+                    upper = dashboard_band(parts[:start], width, budget, fill=fill)
+                    if upper and start == 4:
+                        return center_vertically(upper, lines)
+                    if upper:
+                        lower = dashboard_band(parts[start:], width, height - budget - 1, fill=fill)
+                        if lower:
+                            return center_vertically(upper + [""] + lower, lines)
+                    continue
                 rows = join_tiles(parts[:start])
                 if start == 2:
                     rows += [()] + join_tiles(parts[start:])
@@ -542,11 +557,44 @@ def compose(view, codex, resources, cols, lines=24, colors=(None,) * 5):
     return center_vertically(draw(compact, cols, gap=gap), lines)
 
 
-def write_frame(art, lines):
+def corner_label(size, background="", layout=""):
+    width = size.columns - 1
+    if width < 1 or size.lines < 2 or not (background or layout):
+        return ""
+    label = layout or background
+    if background and layout and len(background) + 3 + len(layout) <= width:
+        label = f"{background} · {layout}"
+    label = label[:width]
+    return f"\x1b[{size.lines};{size.columns - len(label)}H\x1b[0m{label}"
+
+
+LAYOUT_SECONDS = 3
+
+
+def timed_layout(frames, size, background, layout, deadline, now):
+    """Return the deadline for the next batch. Zero starts a fresh timer."""
+    deadline = deadline or now + LAYOUT_SECONDS
+    remaining = deadline - now
+    if remaining <= 0:
+        frames[0] += corner_label(size, background)
+        return "off"
+    frames[0] += corner_label(size, background, layout)
+    # A batch lasts one second. Split a static batch only when the label
+    # expires within it, using the same 100 ms cadence as animated frames.
+    tick = math.ceil(remaining * 10)
+    if tick < 10:
+        frames.extend(["\x1b[0m"] * (10 - len(frames)))
+        if size.lines > 1 and size.columns > 1:
+            frames[tick] += f"\x1b[{size.lines};1H\x1b[2K" + corner_label(size, background)
+        return "off"
+    return str(deadline)
+
+
+def write_frame(art, lines, label=""):
     sys.stdout.write("\x1b[H")
     for line in art[:max(1, lines - 1)]:
         sys.stdout.write("\x1b[2K" + line + "\n")
-    sys.stdout.write("\x1b[J")
+    sys.stdout.write("\x1b[J" + label)
     sys.stdout.flush()
 
 
@@ -662,7 +710,8 @@ AI_WORDS = (
     "AGENT", "TOOL", "PLAN", "REASON", "ACTION", "MEMORY",
     "AI", "ML", "LLM", "NLP", "RAG", "GPU", "MOE", "RLHF",
 )
-MATRIX_WORDS = {"codex": ("CODEX",), "resources": RESOURCE_WORDS, "git": ("GIT",),
+MATRIX_WORDS = {"ia": ("CODEX", "ANTIGRAVITY"),
+                "antigravity": ("ANTIGRAVITY",), "codex": ("CODEX",), "resources": RESOURCE_WORDS, "git": ("GIT",),
                 "all": ("CODEX",) + RESOURCE_WORDS}
 
 
@@ -921,13 +970,348 @@ def scene_frames(name, art, frames, columns, lines, first_step, view):
     return records
 
 
+ANTIGRAVITY_ICONS = {
+    "Gemini": (".....#..... .....#..... ....###.... ...#####... ..#######.. "
+               "########### ..#######.. ...#####... ....###.... .....#..... .....#....."),
+    "Claude/GPT": (".....#..... .....#..... ..#######.. .#.......#. ##.##.##.## "
+                   "##.##.##.## ##.......## .#.#####.#. .#.......#. ..#######.. ...#...#..."),
+}
+
+
+def antigravity_fullscreen(entries, cols, height):
+    # Use the same detailed digits and separated Braille dots as Codex.
+    tiles = []
+    for label, value, color in entries:
+        glyphs = quota_detail_tiles(value, bitmap(ANTIGRAVITY_ICONS[label]))
+        tiles.append((["  ".join(row) for row in zip(*glyphs)], color))
+
+    # Compare both layouts in terminal cells, which are roughly twice as tall
+    # as they are wide. Leave a blank row between stacked groups.
+    best = 0
+    art = []
+    for bands in ([tiles], [[item] for item in tiles]):
+        rows = [join_tiles(band) for band in bands]
+        max_y = (height - len(rows) + 1) // sum(len(band) for band in rows)
+        max_x = (cols - 1) // max(row_width(band[0], 3) for band in rows)
+        x = min(max_x, 2 * max_y)
+        if x < 2 or x <= best:
+            continue
+        best = x
+        art = []
+        for band in rows:
+            if art:
+                art.append("")
+            art.extend(draw(band, cols, x, (x + 1) // 2))
+    return art
+
+
+def antigravity_entries(groups, colored):
+    entries = []
+    for token, shade in groups:
+        label = "Claude/GPT" if token.startswith("🤖") else "Gemini"
+        value = token.lstrip("✦🤖")
+        color = int(shade) if colored and shade in ("90", "91", "92", "93") else None
+        entries.append((label, value, color))
+    return entries
+
+
+def antigravity_panel(groups, cols, height, colored, *, fullscreen=False):
+    """Keep each group's reset and color attached to its quota at any size."""
+    width = cols - 1
+    entries = antigravity_entries(groups, colored)
+    if fullscreen:
+        detail = antigravity_fullscreen(entries, cols, height)
+        if detail:
+            return detail
+
+    tiles = []
+    labels = []
+    for label, value, color in entries:
+        tiles.append((tile(value.replace(" ", ""), label), color))
+        title = f"Antigravity {label} {value}"
+        if len(title) > width:
+            title = f"{label} {value}" if len(label + value) < width else value
+        labels.append((title[:width], color))
+
+    # Keep the full countdown in the artwork. Only compact mode needs labels.
+    for bands in ([tiles], [[item] for item in tiles]):
+        rows = [join_tiles(band) for band in bands]
+        vertical = (height - len(rows) + 1) // sum(len(band) for band in rows)
+        if vertical < 1:
+            break
+        horizontal = min(2 * vertical if fullscreen else 3,
+                         width // max(row_width(band[0], 3) for band in rows))
+        if horizontal:
+            art = []
+            for band in rows:
+                if art:
+                    art.append("")
+                scale_y = (horizontal + 1) // 2 if fullscreen else min(horizontal, vertical)
+                art.extend(draw(band, cols, horizontal, scale_y))
+            return art
+
+    if row_width(labels, 3) <= width:
+        return draw([labels], cols)
+    return draw([(item,) for item in labels[:height]], cols)
+
+
+def quota_glyphs(label, text, detailed):
+    unit = 14
+    value = text.replace(" ", "")
+    if detailed:
+        # Give both icons the full row height, even when the first
+        # Braille dots are empty. Keep the digit baselines aligned.
+        if label == "Codex":
+            logo = tuple(row[::2] for row in codex_logo(unit))
+        else:
+            logo = bitmap(ANTIGRAVITY_ICONS[label])
+        icon = tuple(
+            "".join(logo[y * len(logo) // unit][x * len(logo[0]) // unit]
+                    for x in range(unit)) for y in range(unit)
+        )
+        glyphs = quota_detail_tiles(value, icon)
+    else:
+        glyphs = glyph_tiles(value, label)
+    return glyphs
+
+
+def ia_graphics(entries, cols, height, *, fill=True):
+    """Scale every quota from the same grid, reserving a row between groups."""
+    width = cols - 1
+    row_height = (height + 1) // len(entries) - 1
+    for detailed in (True, False):
+        unit = 14 if detailed else 5
+        if row_height < unit:
+            continue
+        bands = []
+        for label, text, color in entries:
+            glyphs = quota_glyphs(label, text, detailed)
+            bands.append((glyphs, color))
+
+        gap = 2 if detailed else 1
+        span = max(sum(len(g[0]) for g in glyphs) + gap * (len(glyphs) - 1)
+                   for glyphs, _ in bands)
+        if width < span:
+            continue
+
+        if not fill:
+            width, row_height = proportional_size(span, unit, width, row_height)
+
+        # Fractional enlargement avoids wasting the space between integer
+        # zoom levels. Equal glyphs always have the same pixel dimensions.
+        art = []
+        for glyphs, color in bands:
+            if art:
+                art.append("")
+            sizes = [len(g[0]) * width // span for g in glyphs]
+            natural = sum(len(g[0]) for g in glyphs) + gap * (len(glyphs) - 1)
+            spaces = (width if fill else natural * width // span) - sum(sizes)
+            gaps = max(1, len(glyphs) - 1)
+            columns = []
+            for i, (glyph, size) in enumerate(zip(glyphs, sizes)):
+                padding = (i * spaces // gaps - (i - 1) * spaces // gaps) if i else 0
+                indices = [(2 * x + 1) * len(glyph[0]) // (2 * size) for x in range(size)]
+                columns.append([" " * padding + "".join(row[x] for x in indices)
+                                for row in glyph])
+            pixels = ["".join(row) for row in zip(*columns)]
+            rows = [((pixels[(2 * y + 1) * unit // (2 * row_height)], color),)
+                    for y in range(row_height)]
+            art.extend(draw(rows, cols))
+        return art
+    return []
+
+
+def compose_ia(codex, groups, cols, lines, colors, *, fill=True):
+    """Share the viewport between the two quota panels without sampling Git."""
+    height = lines - 1
+    width = cols - 1
+    if groups and codex != "֍OFF":
+        entries = [("Codex", codex.lstrip("֍"), colors[0])]
+        entries.extend(antigravity_entries(groups, colors[0] is not None))
+        art = ia_graphics(entries, cols, height, fill=fill)
+        if art:
+            return center_vertically(art, lines)
+        # Switch both providers to text together if any graphic cannot fit.
+        labels = [((f"{name} {value}"[:width], shade),) for name, value, shade in entries]
+        return center_vertically(draw(labels[:height], cols), lines)
+
+    gap = 1 if height >= 11 else 0
+    budget = height - gap
+    # Let the active provider use the space left by a disabled one.
+    top = 1 if codex == "֍OFF" else max(1, budget - 1)
+    upper = ia_graphics([("Codex", codex.lstrip("֍"), colors[0])], cols, top) if fill else []
+    if not upper:
+        upper = compose("codex", codex, [], cols, top + 1, colors)
+    upper = [row for row in upper if row.strip()]
+    lower_height = height - len(upper) - gap
+    if lower_height < 1:
+        return upper
+    if groups:
+        lower = quota_panel(groups, cols, lower_height, colors[0] is not None, fill)
+    else:
+        lower = draw([(("Antigravity OFF"[:width], 90 if colors[0] else None),)], cols)
+    return center_vertically(upper + [""] * gap + lower, lines)
+
+
+def quota_panel(groups, cols, height, colored, fill):
+    if fill:
+        art = ia_graphics(antigravity_entries(groups, colored), cols, height)
+        if art:
+            return art
+    return antigravity_panel(groups, cols, height, colored, fullscreen=True)
+
+
+def proportional_size(span, rows, width, height):
+    # A terminal cell is roughly twice as tall as it is wide.
+    width = min(width, round(2 * height * span / rows))
+    height = min(height, max(rows, round(width * rows / (2 * span))))
+    return width, height
+
+
+def dashboard_band(tiles, width, height, *, fill=True):
+    """Scale a row to the viewport, preserving each indicator's color."""
+    # Trim only the outside whitespace of each tile, never its internal gaps.
+    parts = trim_band(join_tiles(tiles))
+    return scale_parts(parts, width, height, fill=fill)
+
+
+def scale_parts(parts, width, height, gap=None, *, fill=True):
+    if height < len(parts[0]):
+        return []
+    widths = [len(part[0][0]) for part in parts]
+    if gap is None:
+        gap = 3 if sum(widths) + 3 * (len(parts) - 1) <= width else 1
+    span = sum(widths) + gap * (len(parts) - 1)
+    if span > width:
+        return []
+    cols = width + 1
+    if not fill:
+        width, height = proportional_size(span, len(parts[0]), width, height)
+    # Scale cumulative boundaries to distribute rounding across the row.
+    columns = []
+    offset = 0
+    for part, size in zip(parts, widths):
+        start = offset * width // span
+        end = (offset + size) * width // span
+        offset += size + gap
+        pad = offset * width // span - end if offset < span else 0
+        xs = [(2 * x + 1) * size // (2 * (end - start)) for x in range(end - start)]
+        columns.append([("".join(text[x] for x in xs) + " " * pad, color)
+                        for text, color in part])
+    pixels = list(zip(*columns))
+    rows = [pixels[(2 * y + 1) * len(pixels) // (2 * height)] for y in range(height)]
+    return draw(rows, cols, gap=0)
+
+
+def dashboard_art(args, groups, sample, cols, lines, colors, *, fill):
+    """Reserve one column against wrapping and one line between graphic rows."""
+    width = cols - 1
+    colored = colors[0] is not None
+    quotas = antigravity_entries(groups, colored)
+    codex = [("Codex", args.codex.lstrip("֍"), colors[0])]
+    resources = []
+    for index, (name, letter, symbol) in enumerate(RESOURCE_LABELS):
+        token = args.resources[index]
+        value = token[1:] if token.startswith((letter, symbol)) else token
+        resources.append((name, (value or "!").replace("", "!"), colors[index + 1]))
+
+    def quota_tiles(entries, detailed):
+        gap = "  " if detailed else " "
+        return [([gap.join(row) for row in zip(*quota_glyphs(name, value, detailed))], color)
+                for name, value, color in entries]
+
+    # Prefer a single row for each provider and all four resources. Split
+    # crowded rows only when the terminal can accommodate the extra height.
+    bands = []
+    for entries in (quotas, codex, resources):
+        if not entries:
+            continue
+        kind = "resources" if entries is resources else "quota"
+        basic = ([(tile(value, name), color) for name, value, color in entries]
+                 if kind == "resources" else quota_tiles(entries, False))
+        if row_width(join_tiles(basic)[0], 1) > width and len(entries) > 1:
+            mid = len(entries) // 2
+            bands.extend([(kind, entries[:mid]), (kind, entries[mid:])])
+        else:
+            bands.append((kind, entries))
+    if sample is not None:
+        commits = (f"{sample[0]}", GIT_COMMIT_COLOR if colored else None)
+        bands.append(("git", [commits, *git_counters(sample, colored)]))
+
+    if lines < 6 * len(bands):
+        return []
+    art = []
+    for index, (kind, entries) in enumerate(bands):
+        height = (index + 1) * lines // len(bands) - index * lines // len(bands) - 1
+        if art:
+            art.append("")
+        row = []
+        if kind == "quota":
+            if height >= 14:
+                row = dashboard_band(quota_tiles(entries, True), width, height, fill=fill)
+            tiles = quota_tiles(entries, False)
+        elif kind == "resources":
+            if height >= 9:
+                detail = [(resource_tile(name, value), color) for name, value, color in entries]
+                row = dashboard_band(detail, width, height, fill=fill)
+            tiles = [(tile(value, name), color) for name, value, color in entries]
+        else:
+            tiles = [(tile(text), shade) for text, shade in entries]
+        if not row:
+            row = dashboard_band(tiles, width, height, fill=fill)
+        if not row:
+            return []
+        art.extend(row)
+    return art
+
+
 def sample_art(args, size, colors):
     cols, lines = size.columns, size.lines
+    groups = getattr(args, "antigravity", [])
+    if cols < 2 or lines < 2:
+        return []
+    fill = getattr(args, "layout", "center") == "fill"
+    if args.view == "ia":
+        return compose_ia(args.codex, groups, cols, lines, colors, fill=fill)
+    if args.view == "codex" and fill:
+        art = ia_graphics([("Codex", args.codex.lstrip("֍"), colors[0])], cols, lines - 1)
+        if art:
+            return art
+    if args.view == "antigravity":
+        if not groups:
+            message = "Antigravity OFF"
+            hint = "YAFP_ANTIGRAVITY_CHECK_INTERVAL=300"
+            rows = [((message[:cols - 1], colors[0]),)]
+            if lines >= 3 and cols > len(hint):
+                rows.append(((hint, None),))
+            return center_vertically(draw(rows, cols), lines)
+        panel = quota_panel(groups, cols, lines - 1, colors[0] is not None, fill)
+        return center_vertically(panel, lines)
+    if args.view != "all":
+        return base_art(args, cols, lines, colors, None, fill=fill)
+
+    sample = git_sample()
+    dashboard = dashboard_art(args, groups, sample, cols, lines, colors, fill=fill)
+    if dashboard:
+        return center_vertically(dashboard, lines)
+    if not groups:
+        return base_art(args, cols, lines, colors, sample)
+
+    # Leave room for the three five-row bands of Codex, resources and Git.
+    budget = max(min(len(groups), lines - 1), lines - 18)
+    panel = antigravity_panel(groups, cols, budget, colors[0] is not None)
+    body = base_art(args, cols, lines - len(panel), colors, sample)
+    while body and not body[0].strip():
+        body.pop(0)
+    gap = [""] if len(panel) + len(body) < lines - 1 else []
+    return center_vertically((panel + gap + body)[:lines - 1], lines)
+
+
+def base_art(args, cols, lines, colors, sample, *, fill=False):
     if args.view == "git":
-        return compose_git(git_sample(), cols, lines, colors[0] is not None)
-    sample = git_sample() if args.view == "all" else None
+        return compose_git(git_sample(), cols, lines, colors[0] is not None, fill=fill)
     if sample is None or cols < 2 or lines < 4:
-        return compose(args.view, args.codex, args.resources, cols, lines, colors)
+        return compose(args.view, args.codex, args.resources, cols, lines, colors, fill=fill)
 
     color = colors[0] is not None
     commits = (f" {sample[0]}", GIT_COMMIT_COLOR if color else None)
@@ -949,7 +1333,12 @@ def sample_art(args, size, colors):
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--view", choices=("all", "codex", "resources", "git"), default="all")
+    parser.add_argument("--view", choices=("all", "ia", "antigravity", "codex", "resources", "git"), default="all")
+    layout = parser.add_mutually_exclusive_group()
+    for mode in ("center", "fill"):
+        layout.add_argument("--" + mode, dest="layout", action="store_const", const=mode)
+    parser.set_defaults(layout="fill" if os.getenv("YAFP_SCREEN_LAYOUT") == "fill" else "center")
+    parser.add_argument("--antigravity", nargs=2, action="append", default=[])
     parser.add_argument("--codex", default="֍⟳d⟳h")
     parser.add_argument("--resources", nargs=4, default=("⟳", "⟳", "⟳", "⟳"))
     parser.add_argument("--colors", nargs=5, default=("90", "90", "90", "90", "90"))
@@ -966,6 +1355,8 @@ def main():
     parser.add_argument("--background-seed", type=int, default=0)
     parser.add_argument("--background-turn", type=int, default=0)
     parser.add_argument("--show-background", action="store_true")
+    parser.add_argument("--show-layout", action="store_true")
+    parser.add_argument("--layout-until", type=float)
     parser.add_argument("--matrix-density", default="low")
     parser.add_argument("--matrix-speed", default="normal")
     parser.add_argument("--matrix-color", default="green")
@@ -998,14 +1389,18 @@ def main():
             elif background in SCENES:
                 frames = scene_frames(background, art, frames, size.columns, size.lines,
                                       args.step, args.view)
-            if args.show_background and size.lines > 1 and size.columns > 1:
-                label = background[:size.columns - 1]
-                frames[0] += f"\x1b[{size.lines};{size.columns - len(label)}H\x1b[0m{label}"
+            name = background if args.show_background else ""
+            if args.layout_until is not None:
+                deadline = timed_layout(frames, size, name, args.layout, args.layout_until,
+                                        time.monotonic())
+                frames.insert(0, deadline)
+            else:
+                frames[0] += corner_label(size, name, args.layout if args.show_layout else "")
             if args.shine == "random":
                 frames.insert(0, f"{state[0]}:{state[1]}")
             print(json.dumps(frames) if args.frames == "json" else "\n".join(frames))
         elif args.frame:
-            write_frame(art, size.lines)
+            write_frame(art, size.lines, corner_label(size, layout=args.layout if args.show_layout else ""))
         else:
             print("\n".join(art))
         return 0
@@ -1021,14 +1416,21 @@ def main():
         termios.tcsetattr(fd, termios.TCSANOW, mode)
         sys.stdout.write("\x1b7\x1b[?1049h\x1b[?25l")
         sys.stdout.flush()
+        layout_until = 0
         while True:
             size = terminal_size(args)
             art = sample_art(args, size, colors)
-            write_frame(art, size.lines)
+            remaining = layout_until - time.monotonic()
+            label = args.layout if args.show_layout or remaining > 0 else ""
+            write_frame(art, size.lines, corner_label(size, layout=label))
             import select
-            ready, _, _ = select.select([fd], [], [], 1)
+            delay = min(1, remaining) if remaining > 0 else 1
+            ready, _, _ = select.select([fd], [], [], delay)
             if ready:
                 key = os.read(fd, 1)
+                if key in (b"f", b"F"):
+                    layout_until = time.monotonic() + LAYOUT_SECONDS
+                    args.layout = "center" if args.layout == "fill" else "fill"
                 if key in (b"q", b"Q", b"\x1b", b"\x03"):
                     break
     finally:

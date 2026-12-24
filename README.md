@@ -10,15 +10,15 @@
 [badge-zsh]: https://img.shields.io/badge/Made%20with-Zsh-1f425f
 [zsh]: https://zsh.sourceforge.io/
 [badge-powershell]: https://img.shields.io/badge/Made%20with-PowerShell-5391FE.svg?logo=powershell
-[badge-version]: https://img.shields.io/badge/version-0.7.0-green
+[badge-version]: https://img.shields.io/badge/version-0.9.0-green
 [badge-themes]: https://img.shields.io/badge/themes-8A2BE2?logo=educative
 [bash]: https://www.gnu.org/software/bash/
 [powershell]: https://docs.microsoft.com/powershell/
 
 YAFP is a customizable terminal prompt for Bash, zsh 5.9+ and PowerShell 7.
 It shows the working directory, Git changes and the last command’s exit status.
-Optional indicators add machine resources and the time until your Codex quota
-resets. Use a [Nerd Font][fonts] to display the icons.
+Optional indicators add machine resources and quota reset times for Codex and
+Antigravity CLI (`agy`). Use a [Nerd Font][fonts] to display the icons.
 
 Use Bash on Linux, macOS, WSL2 or Git Bash, zsh on Linux or macOS, and
 PowerShell 7 on Windows.
@@ -88,6 +88,9 @@ The demo uses a temporary Git repository and fixed clock and resource samples.
 
 ![Tron light cycles on the resource and quota screen][tron-preview]
 
+Live screens center the graphics by default. Run `yafp-screen --fill` to
+expand them or press **F** to toggle layouts in any live view.
+
 Run `yafp-screen-themes` to list the eight backgrounds and the `random`
 and `off` modes. [Watch the background tour (MP4, 48 seconds)][background-tour]
 or open the [screen guide][screen] to try a scene. **B** toggles the
@@ -106,7 +109,7 @@ background name and **Q** exits.
 | --- | --- |
 | Install, configure, update or reload YAFP | [Installation][install] |
 | Choose a theme and read the prompt | [Prompt themes and commands][prompt] |
-| Configure machine resources and Codex quota | [Monitoring][monitoring] |
+| Configure resources, Codex and Antigravity quotas | [Monitoring][monitoring] |
 | Inspect changes, remote status and alerts | [Git][git-guide] |
 | Run the animated display and choose a background | [Terminal screen][screen] |
 | Choose a terminal font or identify a glyph | [Fonts and icons][fonts] |
@@ -128,6 +131,6 @@ background name and **Q** exits.
 
 <!-- markdownlint-disable MD033 -->
 <div style="text-align: right; font-size: 12px;">
-📆 2026-11-26 00:16:28 🍎 No expuesto |
-֎ OpenAI 🤖 Codex 🧠 GPT-6.2 Sol No expuesto & 👨🏻‍💻 Nelbren ©️ 2026
+📆 2026-11-26 00:16:28 🍎 Not exposed |
+֎ OpenAI 🤖 Codex 🧠 GPT-6.2 Sol Not exposed & 👨🏻‍💻 Nelbren ©️ 2026
 </div>

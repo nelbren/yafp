@@ -35,8 +35,8 @@ function script:Write-YafpTheme {
     $userColor = if ($Context.IsAdmin) { 'Red' } else { 'Cyan' }
     Write-YafpText -Text $Context.User -ForegroundColor $userColor `
         -BackgroundColor $null -NoNewline
-    if ($Context.PSObject.Properties['Codex'] -and $null -ne $Context.Codex) {
-        Write-YafpCodex -Context $Context
+    if ($Context.PSObject.Properties['Codex'] -or $Context.PSObject.Properties['Antigravity']) {
+        Write-YafpAiQuota -Context $Context
     }
     Write-Host ' @ ' -ForegroundColor White -NoNewline
     $hostColor = if ($Context.IsDevelopment) { 'Green' } else { 'Magenta' }

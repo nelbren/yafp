@@ -58,7 +58,7 @@ for theme in default minimal light; do
         YAFP_CODEX_VALUE_STYLE=$style
         yafp_codex_context
         [ "$yafp_ctx_codex_color" = 90 ] || fail 'Pending quota must remain gray'
-        out="$(theme_render_codex)"
+        out="$(theme_render_ai)"
         plain_prompt
         [ "$out" = '↤[֍⟳d⟳h]' ] || fail "Pending quota reset placeholders: $theme/$style/$out"
     done
@@ -160,10 +160,23 @@ check_codex_report() {
         expected='0d0h'; [ "$reset" != - ] || expected=''
         contains "$yafp_plain_text" "        Reset: $expected" 'Missing/expired report reset'
     done
+    printf '%s ok 20 20 - - - 20\n' "$SECONDS" > "$YAFP_CODEX_DIR/sample"
+    out=$(yafp-codex)
+    contains "$out" $'\033[91m20%' 'Weekly threshold'
+    yafp_strip_terminal_styles "$out"
+    contains "$yafp_plain_text" '      5 Hours: ' 'Absent short window'
+    contains "$yafp_plain_text" '       Weekly: 20%' 'Weekly-only account'
+    printf '%s ok 0 0 35 - 0 35\n' "$SECONDS" > "$YAFP_CODEX_DIR/sample"
+    out=$(yafp-codex --debug)
+    yafp_strip_terminal_styles "$out"
+    contains "$yafp_plain_text" '      5 Hours: 0%' 'Exhausted short window'
+    contains "$yafp_plain_text" '       Weekly: 35%' 'Independent weekly quota'
+    contains "$out" $'\033[93m35%' 'Weekly yellow'
     printf 'invalid\n' > "$YAFP_CODEX_DIR/sample"
     out="$(yafp-codex)"
     yafp_strip_terminal_styles "$out"
     contains "$yafp_plain_text" 'State:  unavailable' 'Invalid cache must not reuse an old state'
+    contains "$yafp_plain_text" 'Weekly: ' 'No stale weekly quota'
     contains "$yafp_plain_text" 'Remaining: ' 'Invalid cache must not reuse an old percentage'
     printf '%s\n' "$original_sample" > "$YAFP_CODEX_DIR/sample"
 }
@@ -232,7 +245,7 @@ for theme in default minimal light; do
         contains "$out" "$user_marker↤[$expected]" "User adjacency in $theme/$style"
         rest=${out#*"↤[$expected]"}
         case "$rest" in *"↤[$expected]"*) fail 'Quota rendered twice' ;; esac
-        out="$(theme_render_codex)"
+        out="$(theme_render_ai)"
         frame=$cSeparator
         [ "$theme" != default ] || frame=$cGit
         contains "$out" "$(ps1_wrap "$frame")↤[" 'Git opening frame style'
@@ -253,7 +266,7 @@ for theme in default minimal light; do
     yafp_ctx_codex=$saved_codex
     theme_prepare_expansion_columns
     delta=$((yafp_ctx_git_staged_indicator_column - before_column))
-    out="$(theme_render_codex)"
+    out="$(theme_render_ai)"
     plain_prompt
     yafp_text_display_width "$out"
     expected_delta=$yafp_display_width
@@ -264,7 +277,7 @@ for theme in default minimal light; do
     yafp_ctx_git_has_repo=0 yafp_ctx_git_staged=0
     YAFP_CODEX_CHECK_INTERVAL=0
     yafp_codex_context
-    [ -z "$(theme_render_codex)" ] || fail 'Disabled quota rendered a frame'
+    [ -z "$(theme_render_ai)" ] || fail 'Disabled quota rendered a frame'
 done
 
 # Older workers can still publish the five-field sample after a reload.
@@ -298,7 +311,7 @@ for theme in default minimal light; do
     for style in percent symbols; do
         YAFP_CODEX_VALUE_STYLE=$style
         yafp_codex_context
-        out="$(theme_render_codex)"
+        out="$(theme_render_ai)"
         contains "$out" $'\033[0;91m' 'Unavailable quota is red'
         plain_prompt
         [ "$out" = '↤[֍dh]' ] || fail "Unavailable quota frame: $theme/$style/$out"

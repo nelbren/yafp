@@ -98,8 +98,8 @@ theme_render_general_block() {
         "[$cUserPS1%n"
     )
     printf '%s' "${parts[@]}"
-    if [ -n "${yafp_ctx_codex:-}" ]; then
-        theme_render_codex
+    if [ -n "${yafp_ctx_codex:-}${yafp_ctx_antigravity:-}" ]; then
+        theme_render_ai
     fi
     parts=(
         "${cSeparator}@"

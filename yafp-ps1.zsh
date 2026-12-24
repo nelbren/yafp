@@ -5,7 +5,7 @@
 # Main engine of YAFP
 #
 
-YAFP_VERSION=0.7.0
+YAFP_VERSION=0.9.0
 
 # Customize in themes...
 
@@ -1705,6 +1705,13 @@ yafp_zsh_codex_start_worker() {
         "$YAFP_CODEX_DIR/sample" "$YAFP_CODEX_ATTEMPT" </dev/null >/dev/null 2>&1 &!
     YAFP_CODEX_PID=$!
 }
+yafp_zsh_antigravity_start_worker() {
+    emulate -L zsh -o KSH_ARRAYS
+    unsetopt BG_NICE
+    bash "$YAFP_ROOT/scripts/unix/antigravity/collect.bash" \
+        "$YAFP_ANTIGRAVITY_DIR/sample" "$YAFP_ANTIGRAVITY_ATTEMPT" </dev/null >/dev/null 2>&1 &!
+    YAFP_ANTIGRAVITY_PID=$!
+}
 
 
 yafp_zsh_resources_start_worker() {
@@ -1975,6 +1982,7 @@ yafp_remote_context() {
                 if [ "${YAFP_REMOTE_CONNECTIVITY_STATE:-unknown}" != online ]; then
                     yafp_ctx_git_remote_connection_announcement=1
                     YAFP_CODEX_ATTEMPT=''
+                    YAFP_ANTIGRAVITY_ATTEMPT=''
                 fi
                 YAFP_REMOTE_CONNECTIVITY_STATE=online
             fi
@@ -2578,6 +2586,7 @@ yafp_prompt_preview() {
     (( ${+functions[yafp_resources_context]} )) && yafp_resources_context
     yafp_git_context "$last_exit"
     (( ${+functions[yafp_codex_context]} )) && yafp_codex_context
+    (( ${+functions[yafp_antigravity_context]} )) && yafp_antigravity_context
     yafp_venv_context
     yafp_err_context "$last_exit"
     yafp_now_ms t_all_end
@@ -2608,6 +2617,7 @@ yafp_prompt_command() {
     (( ${+functions[yafp_resources_context]} )) && yafp_resources_context
     yafp_git_context "$last_exit"
     (( ${+functions[yafp_codex_context]} )) && yafp_codex_context
+    (( ${+functions[yafp_antigravity_context]} )) && yafp_antigravity_context
     yafp_venv_context
     yafp_err_context "$last_exit"
     if [[ "${YAFP_TITLE:-0}" = 1 ]]; then
@@ -2680,6 +2690,7 @@ yafp_zshexit() {
     (( ${+functions[yafp_update_cleanup]} )) && yafp_update_cleanup
     (( ${+functions[yafp_resources_cleanup]} )) && yafp_resources_cleanup
     (( ${+functions[yafp_codex_cleanup]} )) && yafp_codex_cleanup
+    (( ${+functions[yafp_antigravity_cleanup]} )) && yafp_antigravity_cleanup
     [[ "${YAFP_STATS_ON_EXIT:-1}" = 1 ]] && yafp-stats
     return 0
 }
@@ -2722,8 +2733,14 @@ yafp_zshexit() {
     if [[ -r "$YAFP_ROOT/scripts/unix/resources/context.bash" ]]; then
         . "$YAFP_ROOT/scripts/unix/resources/context.bash"
     fi
+    if [[ -r "$YAFP_ROOT/scripts/unix/ai/render.bash" ]]; then
+        . "$YAFP_ROOT/scripts/unix/ai/render.bash"
+    fi
     if [[ -r "$YAFP_ROOT/scripts/unix/codex/context.bash" ]]; then
         . "$YAFP_ROOT/scripts/unix/codex/context.bash"
+    fi
+    if [[ -r "$YAFP_ROOT/scripts/unix/antigravity/context.bash" ]]; then
+        . "$YAFP_ROOT/scripts/unix/antigravity/context.bash"
     fi
     if [[ -r "$YAFP_ROOT/scripts/unix/screen/context.bash" ]]; then
         . "$YAFP_ROOT/scripts/unix/screen/context.bash"

@@ -69,20 +69,30 @@ from error banners, which retain their contrasting foreground and background.
 
 ## Indicator blocks
 
-Codex quota, machine resources, Git remote status, and Git change counters
-use bracketed frames in every shell and theme.
+Codex and Antigravity quotas, machine resources, Git remote status, and
+Git change counters use bracketed frames in every shell and theme.
 
 ```text
-USER↤[֍⣷5d9h]
+USER↤[֍⣷5d9h┊✦82% 3h25m┊🤖64%]
 HOST↦[⣀▦⣶⣦⣿]
 [⡀]↤master↦[21]
 master↦[21]
 ```
 
-`↤` associates the username with its Codex quota and the remote frame with
+`↤` associates the username with its quota indicators and the remote frame with
 its branch. `↦` connects the hostname and branch to resources and changes.
 The arrows and brackets use the theme's Git delimiter colors. Each inner
 indicator retains its own severity color.
+
+Codex, Gemini and Claude/GPT share one frame. Only enabled quotas appear.
+The separator matches the brackets and appears only between quotas. To
+replace the default `┊` with `│`, set `YAFP_AI_SEPARATOR='│'` in
+`yafp-cfg.bash` or `yafp-cfg.zsh`, or set
+`$global:YAFP_AI_SEPARATOR = '│'` in `yafp-cfg.ps1`. Run `yafp-reload`.
+Choose a single character that occupies one cell in your terminal font.
+Empty values, multiple characters, control characters, backslashes,
+dollar signs and backticks fall back to `┊`.
+
 The Codex hourglass follows a Braille cell directly or a percentage with a space.
 Resources use their configured separators. The Git remote countdown and status
 are adjacent inside one frame: symbolic `[⣦]↤` or numeric `[(175)]↤`. Refresh,
@@ -151,9 +161,13 @@ Each category is a parent. Gray branches connect its commands, with
 │    └──  yafp-swap-clean • macOS assisted app quit (--dry-run to simulate). │
 │ ֍  Codex                                                                    │
 │    └──  yafp-codex • Show cached Codex quota and authentication status.    │
+│ ✦  Antigravity                                                              │
+│    └──  yafp-antigravity • Show cached Antigravity quotas by group.        │
 │   Screen and backgrounds                                                   │
-│    ├──  yafp-screen • Show Codex quota, resources and local Git status.    │
+│    ├──  yafp-screen • Show quotas, resources and local Git status.         │
+│    ├──  yafp-screen-ia • Show only Codex and Antigravity quotas.           │
 │    ├── ֍ yafp-screen-codex • Show only the live Codex quota screen.         │
+│    ├── ✦ yafp-screen-antigravity • Show live Antigravity quotas.            │
 │    ├──  yafp-screen-git • Show commits and local Git changes.              │
 │    ├──  yafp-screen-resources • Show the live resource screen.             │
 │    └──  yafp-screen-themes • List available screen background themes.      │

@@ -482,6 +482,34 @@ PowerShell passes temporary context to the renderers. The demo does not read
 the cache or start a worker. The label and percentage occupy a fixed-width
 field to align the examples.
 
+## Antigravity CLI quotas
+
+The `scripts/unix/antigravity` and `scripts/windows/antigravity` modules run
+`agy usage --json` in the background with standard input closed and a
+ten-second timeout. Each session uses one worker for all Antigravity groups,
+independent of the Codex worker. The prompt and screen share the same sample.
+Switching groups does not trigger another query.
+
+The collectors read `command.data.groups[].buckets[]` and recognize bucket
+IDs with the prefixes `gemini-` and `3p-` and the suffixes `5h` and `weekly`.
+They discard `remaining_fraction` values outside the range [0, 1] and round
+each valid fraction down to a whole percentage. They keep the `reset_time`
+of the window with the lowest remaining percentage. The five-hour window
+wins ties.
+
+On Unix, the collector atomically replaces the cache file. A header records
+the status and duration of the query. Two rows store percentages and reset
+deadlines relative to `SECONDS`. PowerShell keeps the ThreadJob result in
+memory and uses Unix timestamps. Neither collector stores the raw response
+or credentials. Both reuse the Codex quota formatter with separate style
+and threshold settings.
+
+On each `yafp-screen` refresh, the shell passes one `--antigravity` argument
+per group to the renderer, including the group's text and color. The combined
+view reserves space for Codex, resources and Git before sizing the Antigravity
+graphs. The dedicated view uses the full terminal and skips the other
+collectors.
+
 ## Codex quota context
 
 `YAFP_CODEX_CHECK_INTERVAL=0` disables this independent optional context.
@@ -577,10 +605,15 @@ quota and duration formatting; later refreshes retain the last sample. The
 frame shares Git delimiter colors and the existing prompt-prefix width
 measurement.
 Disabled context renders no prompt frame. The `yafp-codex` report reuses the
-diagnostic frame and shows three aligned fields: ` Reset` in days and hours,
-` State` with a semantic icon for each state, and ` Remaining` with the
-aggregate percentage limiting the quota. It does not change with the prompt's
-Braille style or print individual windows or sample age. Missing fields use
+diagnostic frame and shows five aligned fields. ` Reset` uses days and hours,
+` State` has a semantic icon, and ` Remaining` shows the limiting percentage.
+` 5 Hours` and ` Weekly` use `windowDurationMins` values of 300 and 10080,
+respectively. A weekly limit can occupy the primary slot. The collectors
+never infer the duration from slot order or the time left until reset.
+Unix appends two optional percentages to the six-field sample when a known
+duration is present. PowerShell stores `FiveHours` and `Weekly` on the sample.
+Older samples still provide the aggregate value and reset time.
+All percentages stay numeric in Braille mode. Missing fields use
 a gray `` (`U+F059`, question-circle); an elapsed deadline is clamped to
 `0d0h`. Query state and percentage severity have independent colors.
 
@@ -611,13 +644,27 @@ the corresponding context functions. Those contexts retain their worker
 uniqueness, configured intervals, unavailable states, and local reset
 countdown. The screen renderer does not make network requests.
 
+The `ia` view (`yafp-screen-ia`) reads only the Codex and Antigravity
+contexts. It stacks their panels without invoking Git or resource probes.
+Active quotas share a glyph scale and row height. In `fill` mode each row distributes
+spare columns between glyphs to fill the same width without wrapping.
+
 For `yafp-screen-git`, the shared Python renderer samples local Git status
 once per display tick. Porcelain v2 supplies the index and worktree states
 and the sampled commit ID for `git rev-list --count`. An unborn branch
 supplies a zero count. This view skips the resource and Codex collectors.
-The combined view uses the same Git sample for a centered third band
-below the resources whenever the current directory belongs to a worktree.
-When Git status is unavailable, the two original bands use the full viewport.
+The combined view uses one Git sample per refresh and adds a Git row below
+the resources inside a worktree.
+In `fill` mode the renderer divides the available height
+among visible rows and scales each to the same width. It rounds cumulative
+tile boundaries to avoid losing columns. The compact fallback reuses that
+Git sample when the graphics do not fit.
+
+The shell chooses `center` by default, reads `YAFP_SCREEN_LAYOUT` and
+applies any explicit `--center` or `--fill` override. Pressing **F** discards
+the remaining animation frames and redraws with the other layout. This
+state is local to the running screen. Centered graphics account for
+terminal cells being roughly twice as tall as they are wide.
 
 All shells invoke `scripts/unix/screen/render.py` on demand for its
 block-character canvas. The countdown digit bitmaps come from
@@ -636,6 +683,10 @@ to keep zsh from printing its value between samples. Bash and zsh receive one
 frame per line.
 In `random` mode the batch starts with the stripe name and next phase.
 The shell passes them back on the next sample to continue the same sweep.
+After **F**, a second metadata field (first when there is no sweep state)
+carries the layout label's monotonic deadline between samples. The renderer
+clears the label after three seconds and restores the background name if
+enabled. The timer never changes the selected layout.
 The optional Matrix layer uses the shell's frame counter to advance streams
 between samples. It writes only outside the padded artwork and clears cells
 as the tails pass. It shares the foreground frame batch and sampling cadence.
@@ -657,7 +708,12 @@ both exit keys to an interactive PowerShell session and verify the prompt return
 
 ## Uniform indicator frames
 
-Codex uses `↤[…]` after the username. Resources and populated Git counter
+The shared AI renderer places Codex and the selected Antigravity groups
+in one `↤[…]` frame after the username. It inserts `YAFP_AI_SEPARATOR`
+(default `┊`) between adjacent tokens using the frame colors. An empty
+list produces no frame. The screen and reports use the original samples.
+
+Resources and populated Git counter
 groups use `↦[…]` in Bash, zsh, and PowerShell. Git remote status uses `[…]↤`.
 Git and resource refreshes use `` (`U+F021`); `⟳` denotes initial pending
 values in the resource and Codex blocks. Git retains its warning colors and
@@ -935,6 +991,6 @@ subsequent repository-state banner.
 
 <!-- markdownlint-disable MD033 -->
 <div style="text-align: right; font-size: 12px;">
-📆 2026-11-26 00:28:37 🍎 No expuesto |
-֎ OpenAI 🤖 Codex 🧠 GPT-6.2 Sol No expuesto & 👨🏻‍💻 Nelbren ©️ 2026
+📆 2026-11-26 00:28:37 🍎 Not exposed |
+֎ OpenAI 🤖 Codex 🧠 GPT-6.2 Sol Not exposed & 👨🏻‍💻 Nelbren ©️ 2026
 </div>

@@ -11,11 +11,15 @@
    ├──  yafp-swap • macOS pressure and swap rates (--watch every 5s).
    ├──  yafp-swap-top • macOS resident RAM ranking (-n N, default 10).
    └──  yafp-swap-clean • macOS assisted app quit (--dry-run to simulate).
-֍  Codex
-   └──  yafp-codex • Show cached Codex quota and authentication status.
+֍  AI quotas
+   ├──  yafp-ia • Show all enabled AI quota reports.
+   ├──  yafp-codex • Show cached Codex quota and authentication status.
+   └── ✦ yafp-antigravity • Show cached Antigravity quotas by group.
   Screen and backgrounds
-   ├──  yafp-screen • Show Codex quota, resources and local Git status.
+   ├──  yafp-screen • Show quotas, resources and local Git status.
+   ├──  yafp-screen-ia • Show only Codex and Antigravity quotas.
    ├── ֍ yafp-screen-codex • Show only the live Codex quota screen.
+   ├── ✦ yafp-screen-antigravity • Show live Antigravity quotas.
    ├──  yafp-screen-git • Show commits and local Git changes.
    ├──  yafp-screen-resources • Show the live resource screen.
    └──  yafp-screen-themes • List available screen background themes.

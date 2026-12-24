@@ -18,7 +18,8 @@ yafp_codex_format_reset() {
 
 yafp_codex_segment() {
     if [ -n "${ZSH_VERSION:-}" ]; then emulate -L zsh -o KSH_ARRAYS; fi
-    local value="$1" level threshold="${YAFP_CODEX_PERCENT_AT_OR_BELOW:-}"
+    local value="$1" level threshold="${3-${YAFP_CODEX_PERCENT_AT_OR_BELOW:-}}"
+    local style="${2:-${YAFP_CODEX_VALUE_STYLE:-percent}}"
     local cells=('⡀' '⣀' '⣄' '⣤' '⣦' '⣶' '⣷' '⣿')
     yafp_ctx_codex_token='֍dh' yafp_ctx_codex_color=91
     case "$value" in ''|*[!0-9]*|0?*|????*) return 0 ;; esac
@@ -28,7 +29,7 @@ yafp_codex_segment() {
     elif [ "$value" -ge 25 ]; then yafp_ctx_codex_color=93
     fi
     yafp_ctx_codex_token="֍${value}%"
-    if [ "${YAFP_CODEX_VALUE_STYLE:-percent}" = symbols ]; then
+    if [ "$style" = symbols ]; then
         case "$threshold" in
             0|[1-9]|[1-9][0-9]|100) [ "$value" -gt "$threshold" ] || return 0 ;;
         esac
@@ -40,15 +41,16 @@ yafp_codex_segment() {
 
 yafp_codex_context() {
     if [ -n "${ZSH_VERSION:-}" ]; then emulate -L zsh -o KSH_ARRAYS; fi
-    local interval="${YAFP_CODEX_CHECK_INTERVAL:-0}" checked state value primary secondary reset extra item valid=1 sampled=0
+    local interval="${YAFP_CODEX_CHECK_INTERVAL:-0}" checked state value primary secondary reset five_hours weekly extra item valid=1 sampled=0
     yafp_ctx_codex='' yafp_ctx_codex_token='' yafp_ctx_codex_color=90
+    yafp_ctx_codex_five_hours=- yafp_ctx_codex_weekly=-
     yafp_ctx_codex_state=disabled yafp_ctx_codex_remaining='-' yafp_ctx_codex_resets_at='-'
     case "$interval" in ''|*[!0-9]*|0*|??????*) return 0 ;; esac
     [ "$interval" -ge 1 ] && [ "$interval" -le 86400 ] || return 0
     yafp_ctx_codex_state=unavailable
     yafp_codex_segment -
     if [ -n "${YAFP_CODEX_DIR:-}" ] && [ -r "$YAFP_CODEX_DIR/sample" ]; then
-        IFS=' ' read -r checked state value primary secondary reset extra < "$YAFP_CODEX_DIR/sample" || valid=0
+        IFS=' ' read -r checked state value primary secondary reset five_hours weekly extra < "$YAFP_CODEX_DIR/sample" || valid=0
         # Accept samples from a worker started before the reset-time upgrade.
         reset=${reset:--}
         case "$reset" in -) ;; ''|*[!0-9]*|0?*|???????????*) valid=0 ;; esac
@@ -57,7 +59,9 @@ yafp_codex_context() {
             ok|missing-cli|missing-python|logged-out|unsupported-auth|timeout|unavailable) ;;
             *) valid=0 ;;
         esac
-        for item in "$value" "$primary" "$secondary"; do
+        # Older samples lack duration metadata. Never guess from slot order.
+        if [ -z "$five_hours$weekly" ]; then five_hours=- weekly=-; fi
+        for item in "$value" "$primary" "$secondary" "$five_hours" "$weekly"; do
             case "$item" in
                 -) ;;
                 ''|*[!0-9]*|0?*|????*) valid=0 ;;
@@ -71,6 +75,7 @@ yafp_codex_context() {
             YAFP_CODEX_STATE=$state YAFP_CODEX_SAMPLE_AT=$checked
             YAFP_CODEX_PRIMARY=$primary YAFP_CODEX_SECONDARY=$secondary
             if [ "$state" = ok ]; then
+                yafp_ctx_codex_five_hours=$five_hours yafp_ctx_codex_weekly=$weekly
                 yafp_ctx_codex_remaining=$value yafp_ctx_codex_resets_at=$reset
                 yafp_codex_segment "$value"
                 if [ "$value" != - ] && [ "$reset" != - ]; then
@@ -113,27 +118,19 @@ yafp_codex_context() {
     return 0
 }
 
-theme_render_codex() {
-    if [ -n "${ZSH_VERSION:-}" ]; then emulate -L zsh -o KSH_ARRAYS; fi
-    [ -n "${yafp_ctx_codex:-}" ] || return 0
-    local open='\[' close='\]' frame="$cSeparator" color token="$yafp_ctx_codex_token"
-    if [ -n "${ZSH_VERSION:-}" ]; then open='%{'; close='%}'; token=${token//\%/%%}; fi
-    [ "${YAFP_THEME_NAME:-}" != default ] || frame=$cGit
-    printf -v color '\033[0;%sm' "$yafp_ctx_codex_color"
-    printf '%s%s%s↤[%s%s%s%s%s%s%s]%s%s%s' \
-        "$open" "$frame" "$close" "$open" "$color" "$close" "$token" \
-        "$open" "$frame" "$close" "$open" $'\033[0m' "$close"
-}
-
 yafp-codex() {
     if [ -n "${ZSH_VERSION:-}" ]; then emulate -L zsh -o KSH_ARRAYS; fi
-    local report reset_text='' remaining_text='' seconds
-    local state_icon state_color reset_color=90
     case "$#:${1:-}" in
         0:|1:--debug) ;;
         *) printf '%s\n' 'Usage: yafp-codex [--debug]' >&2; return 2 ;;
     esac
     yafp_codex_context
+    yafp_codex_report "$@"
+}
+
+yafp_codex_report() {
+    local report reset_text='' remaining_text='' seconds
+    local state_icon state_color reset_color=90
     case "$yafp_ctx_codex_state" in
         ok) state_icon=''; state_color=92 ;;
         pending) state_icon=''; state_color=93 ;;
@@ -158,6 +155,8 @@ yafp-codex() {
     printf -v report '        Reset: \033[%sm%s\033[0m\n        State: \033[%sm%s %s\033[0m\n    Remaining: \033[%sm%s\033[0m' \
         "$reset_color" "$reset_text" "$state_color" "$state_icon" "$yafp_ctx_codex_state" \
         "$remaining_color" "$remaining_text"
+    yafp_ai_percentage '      5 Hours' "$yafp_ctx_codex_five_hours"
+    yafp_ai_percentage '       Weekly' "$yafp_ctx_codex_weekly"
     if [ "${1:-}" = --debug ]; then
         yafp_codex_debug_report
         report+=$'\n'"$yafp_codex_debug_text"
