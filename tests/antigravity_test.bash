@@ -75,7 +75,7 @@ for theme in default minimal light; do
         out=$(theme_render_ai)
         contains "$out" "$frame$close$sep" "separator color $theme"
         plain_prompt
-        [ "$out" = "↤[֍70%$sep${yafp_ctx_antigravity_tokens[0]}$sep🤖0%]" ] || fail "$theme: $out"
+        [ "$out" = "↤[֍70%$sep${yafp_ctx_antigravity_tokens[0]}${sep}🤖0%]" ] || fail "$theme: $out"
     done
 done
 unset YAFP_AI_SEPARATOR

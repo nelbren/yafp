@@ -5,7 +5,7 @@
 # Main engine of YAFP
 #
 
-YAFP_VERSION=0.9.1
+YAFP_VERSION=0.9.2
 
 # Customize in themes...
 
