@@ -11,7 +11,7 @@
 [badge-zsh]: https://img.shields.io/badge/Made%20with-Zsh-1f425f
 [zsh]: https://zsh.sourceforge.io/
 [badge-powershell]: https://img.shields.io/badge/Made%20with-PowerShell-5391FE.svg?logo=powershell
-[badge-version]: https://img.shields.io/badge/version-0.9.2-green
+[badge-version]: https://img.shields.io/badge/version-0.9.3-green
 [badge-themes]: https://img.shields.io/badge/themes-8A2BE2?logo=educative
 [badge-license]: https://img.shields.io/badge/License-MIT-blue.svg
 [bash]: https://www.gnu.org/software/bash/

@@ -38,10 +38,10 @@ class CodexCollectorTests(unittest.TestCase):
         self.environment.start()
         self.addCleanup(self.environment.stop)
 
-    def probe(self, fixture, timeout=2):
+    def probe(self, fixture, timeout=2, report=None):
         self.fixture.write_text(json.dumps(fixture))
         self.log.unlink(missing_ok=True)
-        return collector.probe(timeout)
+        return collector.probe(timeout, report=report)
 
     def requests(self):
         return [json.loads(line) for line in self.log.read_text().splitlines()]
@@ -128,9 +128,9 @@ class CodexCollectorTests(unittest.TestCase):
             ({}, "parse-limits", "no-valid-limits"),
         ]:
             with self.subTest(stage=stage, reason=reason):
-                self.fixture.write_text(json.dumps(fixture))
                 events = []
-                collector.probe(timeout=.3, report=lambda *event: events.append(event))
+                # Allow for cold startup. Only the 4 s quota delay should exceed the 2 s deadline.
+                self.probe(fixture, report=lambda *event: events.append(event))
                 self.assertEqual(events[-1][:2], (stage, reason))
                 self.assertGreaterEqual(events[-1][2], 0)
                 self.assertGreater(events[-1][3], 0)
