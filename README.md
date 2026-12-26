@@ -5,15 +5,18 @@
 [![made-with-powershell][badge-powershell]][powershell]
 ![version][badge-version]
 ![themes][badge-themes]
+[![License: MIT][badge-license]][license]
 
 [badge-bash]: https://img.shields.io/badge/Made%20with-Bash-1f425f.svg
 [badge-zsh]: https://img.shields.io/badge/Made%20with-Zsh-1f425f
 [zsh]: https://zsh.sourceforge.io/
 [badge-powershell]: https://img.shields.io/badge/Made%20with-PowerShell-5391FE.svg?logo=powershell
-[badge-version]: https://img.shields.io/badge/version-0.9.0-green
+[badge-version]: https://img.shields.io/badge/version-0.9.1-green
 [badge-themes]: https://img.shields.io/badge/themes-8A2BE2?logo=educative
+[badge-license]: https://img.shields.io/badge/License-MIT-blue.svg
 [bash]: https://www.gnu.org/software/bash/
 [powershell]: https://docs.microsoft.com/powershell/
+[license]: LICENSE
 
 YAFP is a customizable terminal prompt for Bash, zsh 5.9+ and PowerShell 7.
 It shows the working directory, Git changes and the last command’s exit status.
@@ -126,6 +129,10 @@ background name and **Q** exits.
 [osc]: docs/OSC133.md
 [dev]: docs/DEVELOPMENT.md
 [arch]: docs/ARCHITECTURE.md
+
+## License
+
+YAFP is licensed under the [MIT License][license].
 
 ![YAFP turns six — anniversary artwork](docs/images/yafp-retro-command-room-6-years.png)
 
